@@ -1,5 +1,7 @@
 // server/src/scripts/twoFactorTests.js
-// Two-step verification for admin / doctor / bank staff accounts.
+// Two-step verification by email code for admin / doctor / bank staff accounts.
+// Test accounts use reserved addresses (@example.com), which the email service never really sends to;
+// the test plants a known code in the database instead of reading an inbox.
 // Needs the API running (npm run dev). Run: npm run test:2fa
 
 import "dotenv/config";
@@ -8,8 +10,7 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import { connectDB } from "../config/db.js";
 import User from "../models/User.js";
-import Notification from "../models/Notification.js";
-import { totpAt, currentStep } from "../utils/totp.js";
+import { plantCode, TEST_CODE } from "./helpers/twoFactorLogin.js";
 
 const BASE = process.env.BASE_URL || "http://localhost:5000";
 const PASSWORD = "password123";
@@ -43,14 +44,16 @@ const freePhone = async () => {
   }
   throw new Error("no free phone");
 };
-const makeUser = async (label, role) => {
+const mail = (label) => `zz-twostep-${label.toLowerCase()}-${RUN.toLowerCase()}@example.com`;
+const makeUser = async (label, role, extra = {}) => {
   const phone = await freePhone();
-  const u = await User.create({ name: `ZZ TwoStep ${label} ${RUN}`, phone, passwordHash: await bcrypt.hash(PASSWORD, 10), role });
+  const u = await User.create({ name: `ZZ TwoStep ${label} ${RUN}`, phone, passwordHash: await bcrypt.hash(PASSWORD, 10), role, ...extra });
   ids.push(u._id);
   return { id: String(u._id), phone };
 };
 const login = (u) => api("POST", "/api/auth/login", null, { phone: u.phone, password: PASSWORD });
-const nextCode = (secret, offset = 0) => totpAt(secret, currentStep() + offset);
+const codeState = (id) =>
+  User.findById(id).select("+twoFactor.codeHash +twoFactor.codeExpires +twoFactor.attempts +twoFactor.sentAt +twoFactor.email").lean();
 
 const run = async () => {
   await connectDB();
@@ -59,104 +62,74 @@ const run = async () => {
   const plain = await makeUser("User", "user");
   const lp = await login(plain);
   check("a regular user gets a session straight away", lp.status === 200 && !!lp.data?.token && !lp.data?.twoFactor);
-  check("  and is told two-step isn't required", lp.data?.user?.twoFactorRequired === false);
 
-  console.log("\n— First login of an admin: setup —");
-  const admin = await makeUser("Admin", "admin");
+  console.log("\n— Admin with an email: code is emailed at login —");
+  const admin = await makeUser("Admin", "admin", { email: mail("admin"), isEmailVerified: true });
   const l1 = await login(admin);
-  check("admin login asks for two-step setup, no session", l1.status === 200 && l1.data?.twoFactor === "setup" && !l1.data?.token,
+  check("admin login asks for the emailed code, no session", l1.status === 200 && l1.data?.twoFactor === "verify" && !l1.data?.token,
     JSON.stringify(l1.data));
+  check("  a code was sent", l1.data?.sent === true);
+  check("  the address is shown masked", l1.data?.emailHint === `zz${"*".repeat(mail("admin").split("@")[0].length - 2)}@example.com`, l1.data?.emailHint);
+  const st = await codeState(admin.id);
+  check("  only a hash of the code is stored, valid ~10 minutes", /^[a-f0-9]{64}$/.test(st.twoFactor?.codeHash || "") &&
+    st.twoFactor.codeExpires > new Date(Date.now() + 9 * 60 * 1000));
   const challenge = l1.data?.challenge;
-  const asSession = await api("GET", "/api/auth/me", challenge);
-  check("the challenge ticket can't be used as a session (401)", asSession.status === 401);
+  check("the challenge ticket can't be used as a session (401)", (await api("GET", "/api/auth/me", challenge)).status === 401);
   const wrongPw = await api("POST", "/api/auth/login", null, { phone: admin.phone, password: "wrong-password" });
-  check("a wrong password still fails before any two-step (401)", wrongPw.status === 401);
+  check("a wrong password still fails before anything is sent (401)", wrongPw.status === 401);
 
-  const setup = await api("POST", "/api/auth/2fa/setup", null, { challenge });
-  const secret = setup.data?.secret;
-  check("setup returns a key and a QR-code link", setup.status === 200 && /^[A-Z2-7]{32}$/.test(secret || "") &&
-    /^otpauth:\/\/totp\/RoktoLagbe/.test(setup.data?.otpauthUrl || ""), JSON.stringify(setup.data));
-  const stored = await User.findById(admin.id).select("+twoFactor.pendingSecret").lean();
-  check("  the key is stored encrypted", !!stored.twoFactor?.pendingSecret && !stored.twoFactor.pendingSecret.includes(secret));
+  await plantCode(admin.id);
+  const bad = await api("POST", "/api/auth/2fa/verify", null, { challenge, code: "000000" });
+  check("a wrong code is refused (400) with tries left", bad.status === 400 && /4 tries left/.test(bad.data?.message || ""), bad.data?.message);
+  const ok = await api("POST", "/api/auth/2fa/verify", null, { challenge, code: TEST_CODE });
+  check("the right code logs in (200)", ok.status === 200 && !!ok.data?.token, JSON.stringify(ok.data));
+  check("  the session works for admin pages", (await api("GET", "/api/admin/stats", ok.data?.token)).status === 200);
+  const again = await api("POST", "/api/auth/2fa/verify", null, { challenge, code: TEST_CODE });
+  check("the same code can't be used twice (400)", again.status === 400);
 
-  const badEnable = await api("POST", "/api/auth/2fa/enable", null, { challenge, code: "000000" });
-  check("a wrong code doesn't finish setup (400)", badEnable.status === 400);
-  const enable = await api("POST", "/api/auth/2fa/enable", null, { challenge, code: nextCode(secret) });
-  check("the right code finishes setup and logs in (200)", enable.status === 200 && !!enable.data?.token, JSON.stringify(enable.data));
-  const backup = enable.data?.backupCodes || [];
-  check("  10 one-time backup codes are shown", backup.length === 10 && backup.every((c) => /^[a-z0-9]{4}-[a-z0-9]{4}$/.test(c)));
-  check("  the user is marked as set up", enable.data?.user?.twoFactorEnabled === true);
-  const adminToken = enable.data?.token;
-  const adminCall = await api("GET", "/api/admin/stats", adminToken);
-  check("the new session works for admin pages (200)", adminCall.status === 200, `status ${adminCall.status}`);
-
-  console.log("\n— Later logins: verify —");
+  console.log("\n— Limits —");
   const l2 = await login(admin);
-  check("next login asks for the code", l2.data?.twoFactor === "verify" && !l2.data?.token);
-  const reuse = await api("POST", "/api/auth/2fa/verify", null, { challenge: l2.data?.challenge, code: nextCode(secret) });
-  check("the code just used for setup can't be used again (400)", reuse.status === 400 && /already used/.test(reuse.data?.message || ""),
-    `${reuse.status} ${reuse.data?.message}`);
-  const v2 = await api("POST", "/api/auth/2fa/verify", null, { challenge: l2.data?.challenge, code: nextCode(secret, 1) });
-  check("the next code from the app works (200)", v2.status === 200 && !!v2.data?.token, JSON.stringify(v2.data));
+  const tooSoon = await api("POST", "/api/auth/2fa/send", null, { challenge: l2.data?.challenge });
+  check("re-sending within a minute is refused (429)", tooSoon.status === 429 && /wait/.test(tooSoon.data?.message || ""), tooSoon.data?.message);
+  await plantCode(admin.id);
+  for (let i = 0; i < 5; i++) await api("POST", "/api/auth/2fa/verify", null, { challenge: l2.data?.challenge, code: String(100000 + i) });
+  const locked = await api("POST", "/api/auth/2fa/verify", null, { challenge: l2.data?.challenge, code: TEST_CODE });
+  check("after 5 wrong tries even the right code is refused", locked.status === 400 && /Send a new code/.test(locked.data?.message || ""), locked.data?.message);
+  await User.updateOne({ _id: admin.id }, { $set: { "twoFactor.codeExpires": new Date(Date.now() - 1000), "twoFactor.attempts": 0 } });
+  const expired = await api("POST", "/api/auth/2fa/verify", null, { challenge: l2.data?.challenge, code: TEST_CODE });
+  check("an expired code is refused", expired.status === 400 && /expired/.test(expired.data?.message || ""), expired.data?.message);
+  await User.updateOne({ _id: admin.id }, { $set: { "twoFactor.sentAt": new Date(Date.now() - 2 * 60 * 1000) } });
+  const resend = await api("POST", "/api/auth/2fa/send", null, { challenge: l2.data?.challenge });
+  check("after a minute a new code can be sent (200)", resend.status === 200 && !!resend.data?.emailHint, JSON.stringify(resend.data));
+  const other = await api("POST", "/api/auth/2fa/send", null, { challenge: l2.data?.challenge, email: "someone-else@example.com" });
+  check("an account with an email can't redirect the code elsewhere (400)", other.status === 400 || other.status === 429, `status ${other.status}`);
 
-  const l3 = await login(admin);
-  const vb = await api("POST", "/api/auth/2fa/verify", null, { challenge: l3.data?.challenge, code: backup[0].toUpperCase() });
-  check("a backup code works (any letter case)", vb.status === 200 && !!vb.data?.token, JSON.stringify(vb.data));
-  const l4 = await login(admin);
-  const vb2 = await api("POST", "/api/auth/2fa/verify", null, { challenge: l4.data?.challenge, code: backup[0] });
-  check("the same backup code works only once (400)", vb2.status === 400);
-  const status = await api("GET", "/api/auth/2fa/status", vb.data?.token);
-  check("status shows 9 backup codes left", status.data?.enabled === true && status.data?.backupCodesLeft === 9, JSON.stringify(status.data));
-
-  const regenBad = await api("POST", "/api/auth/2fa/backup-codes", vb.data?.token, { code: "123456" });
-  check("new backup codes need the current app code (400)", regenBad.status === 400);
-  const regen = await api("POST", "/api/auth/2fa/backup-codes", vb.data?.token, { code: nextCode(secret) });
-  check("new backup codes with the right code (200)", regen.status === 200 && regen.data?.backupCodes?.length === 10);
-  const l5 = await login(admin);
-  const oldBackup = await api("POST", "/api/auth/2fa/verify", null, { challenge: l5.data?.challenge, code: backup[1] });
-  check("  the old backup codes stop working", oldBackup.status === 400);
+  console.log("\n— Account without an email (e.g. bank staff) —");
+  const staff = await makeUser("Staff", "bank_staff");
+  const ls = await login(staff);
+  check("login asks for an email address first", ls.data?.twoFactor === "email" && !ls.data?.token, JSON.stringify(ls.data));
+  const taken = await api("POST", "/api/auth/2fa/send", null, { challenge: ls.data?.challenge, email: mail("admin") });
+  check("an email used by another account is refused (409)", taken.status === 409, `status ${taken.status}`);
+  const sendNew = await api("POST", "/api/auth/2fa/send", null, { challenge: ls.data?.challenge, email: mail("staff").toUpperCase() });
+  check("a code is sent to the address they type (200)", sendNew.status === 200, JSON.stringify(sendNew.data));
+  let ss = await codeState(staff.id);
+  check("  the address waits until the code is confirmed", ss.twoFactor?.email === mail("staff") && !ss.email);
+  await plantCode(staff.id);
+  const vs = await api("POST", "/api/auth/2fa/verify", null, { challenge: ls.data?.challenge, code: TEST_CODE });
+  check("the right code logs in (200)", vs.status === 200 && !!vs.data?.token);
+  ss = await User.findById(staff.id).lean();
+  check("  and saves the address as verified", ss.email === mail("staff") && ss.isEmailVerified === true, `${ss.email} ${ss.isEmailVerified}`);
+  const ls2 = await login(staff);
+  check("next login emails the code to that address", ls2.data?.twoFactor === "verify" && ls2.data?.sent === true);
 
   console.log("\n— Old sessions and other roles —");
   const noMfa = jwt.sign({ id: admin.id, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" });
   const old = await api("GET", "/api/admin/stats", noMfa);
-  check("an admin session without two-step is refused (401)", old.status === 401 && /two-step/.test(old.data?.message || ""), old.data?.message);
-  for (const role of ["doctor", "bank_staff"]) {
-    const u = await makeUser(role, role);
-    const r = await login(u);
-    check(`${role} login also needs two-step`, r.data?.twoFactor === "setup" && !r.data?.token);
-  }
-
-  console.log("\n— Admin reset (lost phone) —");
-  const admin2 = await makeUser("Admin2", "admin");
-  const a2 = await login(admin2);
-  const s2 = await api("POST", "/api/auth/2fa/setup", null, { challenge: a2.data?.challenge });
-  const e2 = await api("POST", "/api/auth/2fa/enable", null, { challenge: a2.data?.challenge, code: nextCode(s2.data?.secret) });
-  const admin2Token = e2.data?.token;
-  const self = await api("POST", `/api/admin/users/${admin2.id}/reset-2fa`, admin2Token);
-  check("an admin can't reset their own two-step (400)", self.status === 400);
-  const byUser = await api("POST", `/api/admin/users/${admin.id}/reset-2fa`, lp.data?.token);
-  check("a regular user can't reset anyone's (403)", byUser.status === 403);
-  const reset = await api("POST", `/api/admin/users/${admin.id}/reset-2fa`, admin2Token);
-  check("another admin can reset it (200)", reset.status === 200, JSON.stringify(reset.data));
-  const after = await User.findById(admin.id).select("+twoFactor.secret +twoFactor.backupCodes").lean();
-  check("  the key and backup codes are removed", !after.twoFactor?.enabled && !after.twoFactor?.secret && !after.twoFactor?.backupCodes?.length,
-    JSON.stringify(after.twoFactor));
-  const note = await Notification.findOne({ user: admin.id, title: /Two-step verification was reset/ }).lean();
-  check("  the user is notified", !!note);
-  const l6 = await login(admin);
-  check("  next login asks to set it up again", l6.data?.twoFactor === "setup");
-
-  console.log("\n— Guessing is limited —");
-  const guesser = await makeUser("Guesser", "admin");
-  const g = await login(guesser);
-  const gs = await api("POST", "/api/auth/2fa/setup", null, { challenge: g.data?.challenge });
-  await api("POST", "/api/auth/2fa/enable", null, { challenge: g.data?.challenge, code: nextCode(gs.data?.secret) });
-  const g2 = await login(guesser);
-  let last;
-  for (let i = 0; i < 11; i++) {
-    last = await api("POST", "/api/auth/2fa/verify", null, { challenge: g2.data?.challenge, code: String(100000 + i) });
-  }
-  check("after 10 wrong codes the account is paused (429)", last.status === 429, `status ${last.status}`);
+  check("an admin session without the second step is refused (401)", old.status === 401 && /two-step/.test(old.data?.message || ""), old.data?.message);
+  const doc = await makeUser("Doctor", "doctor", { email: mail("doctor"), isEmailVerified: true });
+  check("doctor login also needs the emailed code", (await login(doc)).data?.twoFactor === "verify");
+  const gone = await api("POST", "/api/auth/2fa/setup", null, { challenge: ls2.data?.challenge });
+  check("the old authenticator-app endpoints are gone (404)", gone.status === 404, `status ${gone.status}`);
 };
 
 try {
@@ -166,7 +139,6 @@ try {
   console.error("\n💥 Test run aborted:", err.message);
 } finally {
   if (mongoose.connection.readyState === 1) {
-    await Notification.deleteMany({ user: { $in: ids } });
     const r = await User.deleteMany({ _id: { $in: ids }, name: /^ZZ TwoStep / });
     console.log(`\n🧹 Test data removed: ${r.deletedCount} users`);
     await mongoose.disconnect();

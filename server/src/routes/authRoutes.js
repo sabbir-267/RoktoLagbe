@@ -16,10 +16,9 @@ import {
   verifyEmail,
   forgotPasswordEmail,
   resetPasswordEmail,
-  enableTwoFactorLogin,
   verifyTwoFactorLogin,
 } from "../controllers/authController.js";
-import { setupTwoFactor, regenerateBackupCodes, twoFactorStatus } from "../controllers/twoFactorController.js";
+import { sendTwoFactorCode } from "../controllers/twoFactorController.js";
 import { readChallenge } from "../utils/token.js";
 import { protect } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -120,27 +119,38 @@ router.patch("/phone", protect, [phoneRule], validate, setPhone);
 
 router.get("/me", protect, getMe);
 
-// ---------- Two-step verification (controllers/twoFactorController.js) ----------
-// Code guesses are limited per account (not per IP), so a 6-digit code can't be brute-forced
-const codeLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    const id = readChallenge(req.body?.challenge)?.id || req.user?._id;
-    return id ? `2fa:${id}` : `ip:${ipKeyGenerator(req.ip || "")}`;
-  },
-  message: { success: false, message: "Too many wrong codes. Please wait 15 minutes and log in again." },
-});
+// ---------- Two-step verification by email (controllers/twoFactorController.js) ----------
+// Limited per account (not per IP): guessing a 6-digit code or flooding someone's inbox
+const perAccount = (limit, message) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const id = readChallenge(req.body?.challenge)?.id;
+      return id ? `2fa:${id}` : `ip:${ipKeyGenerator(req.ip || "")}`;
+    },
+    message: { success: false, message },
+  });
+const verifyLimiter = perAccount(10, "Too many wrong codes. Please wait 15 minutes and log in again.");
+const sendLimiter = perAccount(5, "Too many codes sent. Please wait 15 minutes and try again.");
 const challengeRule = body("challenge").isString().notEmpty().withMessage("Please log in again");
-const codeRule = body("code").isString().trim().isLength({ min: 6, max: 20 }).withMessage("Enter the code");
 
-router.post("/2fa/setup", authLimiter, [challengeRule], validate, setupTwoFactor);
-router.post("/2fa/enable", codeLimiter, [challengeRule, codeRule], validate, enableTwoFactorLogin);
-router.post("/2fa/verify", codeLimiter, [challengeRule, codeRule], validate, verifyTwoFactorLogin);
-router.get("/2fa/status", protect, twoFactorStatus);
-router.post("/2fa/backup-codes", protect, codeLimiter, [codeRule], validate, regenerateBackupCodes);
+router.post(
+  "/2fa/send",
+  sendLimiter,
+  [challengeRule, body("email").optional({ values: "falsy" }).isEmail().withMessage("Enter a valid email address")],
+  validate,
+  sendTwoFactorCode
+);
+router.post(
+  "/2fa/verify",
+  verifyLimiter,
+  [challengeRule, body("code").isString().trim().matches(/^\d{6}$/).withMessage("Enter the 6-digit code")],
+  validate,
+  verifyTwoFactorLogin
+);
 
 // ---------- Account settings ----------
 router.patch(

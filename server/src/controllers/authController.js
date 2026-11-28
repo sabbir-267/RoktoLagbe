@@ -16,7 +16,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { normalizePhone } from "../utils/phone.js";
 import { signToken } from "../utils/token.js";
 import { requiresTwoFactor } from "../utils/twoFactor.js";
-import { sessionOrChallenge, enableTwoFactor, verifyTwoFactor } from "./twoFactorController.js";
+import { sessionOrChallenge, verifyTwoFactor } from "./twoFactorController.js";
 
 // `extra` carries fields that depend on data not always loaded, e.g. { hasPassword }
 // (passwordHash is select:false, so it can only be reported where it was actually checked)
@@ -31,7 +31,6 @@ const publicUser = (u, extra = {}) => ({
   isEmailVerified: !!u.isEmailVerified,
   needsPhone: !u.phone,
   twoFactorRequired: requiresTwoFactor(u),
-  twoFactorEnabled: !!u.twoFactor?.enabled,
   ...extra,
 });
 
@@ -140,8 +139,8 @@ export const login = asyncHandler(async (req, res) => {
   const ok = user && user.passwordHash && (await bcrypt.compare(password, user.passwordHash));
   if (!ok || !user.isActive) throw new ApiError(401, "Invalid phone/email or password");
 
-  // Admin, doctor and bank staff accounts get a two-step challenge instead of a session
-  res.json(sessionOrChallenge(user, publicUser, { isDonor: await isDonor(user._id) }));
+  // Admin, doctor and bank staff accounts get a code by email instead of a session
+  res.json(await sessionOrChallenge(user, publicUser, { isDonor: await isDonor(user._id) }));
 });
 
 export const googleLogin = asyncHandler(async (req, res) => {
@@ -186,7 +185,7 @@ export const googleLogin = asyncHandler(async (req, res) => {
   if (!user.isActive) throw new ApiError(401, "Account is deactivated");
 
   res.status(isNewUser ? 201 : 200).json({
-    ...sessionOrChallenge(user, publicUser, { isDonor: isNewUser ? false : await isDonor(user._id) }),
+    ...(await sessionOrChallenge(user, publicUser, { isDonor: isNewUser ? false : await isDonor(user._id) })),
     isNewUser,
   });
 });
@@ -456,5 +455,4 @@ export const resetPasswordEmail = asyncHandler(async (req, res) => {
 });
 
 // Two-step verification steps that finish a login (controllers/twoFactorController.js)
-export const enableTwoFactorLogin = enableTwoFactor(publicUser);
 export const verifyTwoFactorLogin = verifyTwoFactor(publicUser, async (u) => ({ isDonor: await isDonor(u._id) }));

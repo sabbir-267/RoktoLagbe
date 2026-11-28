@@ -18,14 +18,14 @@ const userSchema = new mongoose.Schema(
     bloodBank: { type: mongoose.Schema.Types.ObjectId, ref: "BloodBank" }, // for bank_staff
     isPhoneVerified: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
-    // Two-step verification (authenticator app). Required for the roles in utils/twoFactor.js.
+    // Two-step verification: a one-time code emailed at login. Required for the roles in
+    // utils/twoFactor.js. Only one code is active at a time; only its hash is stored.
     twoFactor: {
-      enabled: { type: Boolean, default: false },
-      enabledAt: Date,
-      secret: { type: String, select: false }, // encrypted (utils/secretBox.js)
-      pendingSecret: { type: String, select: false }, // during setup, until the first code is confirmed
-      backupCodes: { type: [String], select: false, default: undefined }, // sha256 hashes, each usable once
-      lastStep: { type: Number, select: false }, // last accepted time step, so a code can't be reused
+      codeHash: { type: String, select: false },
+      codeExpires: { type: Date, select: false },
+      attempts: { type: Number, select: false },
+      sentAt: { type: Date, select: false },
+      email: { type: String, select: false }, // address entered at login by an account that had none
     },
   },
   { timestamps: true }

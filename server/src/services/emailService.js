@@ -91,7 +91,15 @@ const getTransporter = () => {
   return transporterPromise;
 };
 
+// Reserved names that can never receive mail (RFC 2606/6761), used by the test scripts:
+// skipped instead of bouncing through the real mail account.
+const RESERVED = /@(example\.(com|net|org)|[^@]+\.(test|invalid|example|localhost))$/i;
+
 export const sendEmail = async ({ to, subject, text, html }) => {
+  if (RESERVED.test(String(to).trim())) {
+    console.log(`📧 [not sent: reserved test address ${to}] ${subject}`);
+    return;
+  }
   if (relayConfigured()) {
     try {
       await sendViaRelay({ to, subject, text, html });
@@ -194,3 +202,22 @@ export const sendPasswordResetEmail = (to, name, token) => {
     ),
   });
 };
+
+// Second step of logging in for admin, doctor and bank staff accounts (controllers/twoFactorController.js)
+export const sendLoginCodeEmail = (to, name, code) =>
+  sendEmail({
+    to,
+    subject: `${code} is your RoktoLagbe login code`,
+    text:
+      `Hi ${name},\n\nYour RoktoLagbe login code is: ${code}\n\nIt is valid for 10 minutes and works once.\n` +
+      `Never share this code. RoktoLagbe staff will never ask you for it.\n` +
+      `If you didn't just try to log in, change your password right away.`,
+    html: layout(
+      "Your login code",
+      `<p>Hi ${escapeHtml(name)},</p>
+       <p>Enter this code to finish logging in. It is valid for 10 minutes and works once.</p>
+       <p style="font-size:32px;font-weight:bold;letter-spacing:8px;margin:20px 0;color:#111827">${escapeHtml(code)}</p>
+       <p style="font-size:13px;color:#6b7280">Never share this code. RoktoLagbe staff will never ask you for it.
+       If you didn't just try to log in, change your password right away.</p>`
+    ),
+  });
