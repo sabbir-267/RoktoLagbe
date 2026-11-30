@@ -54,19 +54,78 @@ export const countsOf = (post) => {
 
 // What the post looks like right after the viewer picks `type` (null = remove), before the
 // server answers. Picking the reaction you already have removes it (same rule as the server).
-export function applyReaction(post, type) {
+// `me` ({ id, name }) keeps the "You and Tisha" names (topReactors) in step.
+export function applyReaction(post, type, me) {
   const counts = countsOf(post);
   const prev = post.myReaction || null;
   const next = type && type !== prev ? type : null;
   if (prev) counts[prev] = Math.max(0, counts[prev] - 1);
   if (next) counts[next] += 1;
-  return {
+  const out = {
     ...post,
     myReaction: next,
     reactionCounts: counts,
     reactionTotal: REACTIONS.reduce((s, r) => s + counts[r], 0),
   };
+  if (me?.id && Array.isArray(post.topReactors)) {
+    const others = post.topReactors.filter((r) => r && r.id !== me.id);
+    out.topReactors = next ? [{ id: me.id, name: me.name }, ...others].slice(0, 2) : others;
+  }
+  return out;
 }
+
+// "You and Tisha", "Tisha", "Tisha and 3 others" (null when there are no names to show)
+export function reactorsSummary(post, viewerId, t) {
+  const total = post.reactionTotal ?? REACTIONS.reduce((s, r) => s + countsOf(post)[r], 0);
+  const people = (Array.isArray(post.topReactors) ? post.topReactors : []).filter((r) => r && r.name);
+  if (!total || people.length === 0) return null;
+  const names = people.map((r) => (viewerId && r.id === viewerId ? t("you") : r.name));
+  if (names.length >= 2 && total === 2) return t("reactorsTwo", { a: names[0], b: names[1] });
+  if (total <= 1) return names[0];
+  return t("reactorsOthers", { a: names[0], count: total - 1 });
+}
+
+// Adds or replaces items by id (keeps the order; new ones go at the end)
+export function upsertById(list, items) {
+  const out = [...list];
+  for (const item of items || []) {
+    if (!item?.id) continue;
+    const i = out.findIndex((x) => x.id === item.id);
+    if (i === -1) out.push(item);
+    else out[i] = { ...out[i], ...item };
+  }
+  return out;
+}
+
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Splits comment text into plain strings and { mention: { id, name }, text } parts, matching
+// "@Name" for the people recorded in `mentions` (longest names first, case-insensitive).
+export function splitMentions(text, mentions) {
+  const list = (mentions || []).filter((m) => m?.id && m?.name);
+  if (!text || list.length === 0) return [text || ""];
+  const byName = new Map(list.map((m) => [m.name.toLowerCase(), m]));
+  const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp);
+  const re = new RegExp(`@(${names.join("|")})`, "gi");
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    parts.push({ mention: byName.get(m[1].toLowerCase()), text: m[0] });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+// Keeps only the mentions whose "@Name" is still in the text
+export const keptMentions = (text, mentions) => {
+  const lower = (text || "").toLowerCase();
+  return (mentions || []).filter((m) => m?.id && m?.name && lower.includes(`@${m.name.toLowerCase()}`));
+};
+
+// The site path of a person's posts page
+export const userPostsPath = (id) => `/feed/user/${id}`;
 
 // The (up to) three reactions with the most votes, for the counts row
 export const topReactions = (post) =>

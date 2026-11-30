@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Newspaper } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import useT from "../i18n/useT";
@@ -8,9 +8,12 @@ import { getPost } from "../services/posts";
 import PostCard from "../components/feed/PostCard";
 import Spinner from "../components/Spinner";
 
-// One post with its comments open: the target of shared links (/feed/:id)
+// One post with its comments open: the target of shared links (/feed/:id) and of
+// notifications about a comment (/feed/:id?comment=<commentId>, scrolled to and highlighted)
 export default function FeedPost() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const focusCommentId = searchParams.get("comment") || null;
   const { t } = useT(dict);
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
@@ -62,9 +65,10 @@ export default function FeedPost() {
     body = (
       <div className="mt-6">
         <PostCard
-          key={res.post.id}
+          key={`${res.post.id}|${focusCommentId || ""}`}
           post={res.post}
           initialCommentsOpen
+          focusCommentId={focusCommentId}
           onUpdate={update}
           onRemove={() => navigate("/feed", { replace: true })}
           onShared={(shared) =>

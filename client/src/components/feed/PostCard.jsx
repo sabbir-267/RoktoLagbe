@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Ellipsis, Pencil, Trash2, Flag, MessageSquare, EyeOff, Repeat2 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { useChatEvent } from "../../context/MessagesContext";
 import useT from "../../i18n/useT";
 import dict from "../../i18n/feed";
 import { deletePost, updatePost, reactToPost, removeReaction, POST_TEXT_MAX } from "../../services/posts";
@@ -12,18 +13,22 @@ import {
   feedError,
   KIND_CHIP,
   postImageSrc,
+  reactorsSummary,
   REACTION_EMOJI,
   timeAgo,
   topReactions,
+  userPostsPath,
 } from "../../utils/posts";
 import UserAvatar from "../UserAvatar";
 import { ImageViewer } from "./FeedModal";
 import KindChips from "./KindChips";
+import { ReactionsDialog, SharesDialog } from "./PeopleDialogs";
 import PostComments from "./PostComments";
 import ReactionButton from "./ReactionButton";
 import ReportDialog from "./ReportDialog";
 import ShareMenu from "./ShareMenu";
 import usePopover from "./usePopover";
+import usePostWatch from "./usePostWatch";
 import useRequireLogin from "./useRequireLogin";
 
 const ROLE_BADGE = {
@@ -107,6 +112,16 @@ function AuthorBadges({ author, t }) {
   );
 }
 
+// A person's name (or avatar) linking to their posts
+function AuthorLink({ author, className = "", children, ...rest }) {
+  if (!author?.id) return <span className={className}>{children}</span>;
+  return (
+    <Link to={userPostsPath(author.id)} className={className} {...rest}>
+      {children}
+    </Link>
+  );
+}
+
 function MetaLine({ post, t, date }) {
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-gray-500">
@@ -133,10 +148,14 @@ function SharedPost({ shared, t, date }) {
   return (
     <div className="mx-4 mt-3 overflow-hidden rounded-xl border border-gray-200">
       <div className="flex items-start gap-2.5 px-3 pt-3">
-        <UserAvatar name={shared.author?.name} src={shared.author?.avatar} size="h-8 w-8 text-xs" />
+        <AuthorLink author={shared.author} className="shrink-0" tabIndex={-1} aria-hidden="true">
+          <UserAvatar name={shared.author?.name} src={shared.author?.avatar} size="h-8 w-8 text-xs" />
+        </AuthorLink>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-sm font-semibold text-gray-900">{shared.author?.name}</span>
+            <AuthorLink author={shared.author} className="truncate text-sm font-semibold text-gray-900 hover:underline">
+              {shared.author?.name}
+            </AuthorLink>
             <AuthorBadges author={shared.author} t={t} />
           </div>
           <MetaLine post={shared} t={t} date={date} />
@@ -155,7 +174,7 @@ function SharedPost({ shared, t, date }) {
  *  onRemove(id)                      the post was deleted
  *  onShared(newPost)                 the viewer re-shared it to the feed
  */
-export default function PostCard({ post, onUpdate, onRemove, onShared, initialCommentsOpen = false }) {
+export default function PostCard({ post, onUpdate, onRemove, onShared, initialCommentsOpen = false, focusCommentId = null }) {
   const { t, n, date } = useT(dict);
   const { user } = useAuth();
   const requireLogin = useRequireLogin();
@@ -164,10 +183,22 @@ export default function PostCard({ post, onUpdate, onRemove, onShared, initialCo
   const [reporting, setReporting] = useState(false);
   const [editing, setEditing] = useState(null); // { text, kind }
   const [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState(null); // "reactions" | "shares"
   const menuRef = useRef(null);
   const reactSeq = useRef(0);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const closePeople = useCallback(() => setPeople(null), []);
   usePopover(menuOpen, menuRef, closeMenu);
+
+  // Live counts while this card is on screen (logged-in viewers)
+  usePostWatch(post.id);
+  useChatEvent("post:activity", (d) => {
+    if (!d || d.postId !== post.id) return;
+    const patch = {};
+    if (d.reactionCounts) patch.reactionCounts = d.reactionCounts;
+    for (const k of ["reactionTotal", "commentCount", "shareCount"]) if (typeof d[k] === "number") patch[k] = d[k];
+    if (Object.keys(patch).length) onUpdate(patch);
+  });
 
   const author = post.author || {};
   const isOwn = Boolean(post.canEdit) || (user && author.id && author.id === user.id);
@@ -176,13 +207,20 @@ export default function PostCard({ post, onUpdate, onRemove, onShared, initialCo
   const top = topReactions(post);
   const commentCount = post.commentCount || 0;
   const shareCount = post.shareCount || 0;
+  const summary = reactorsSummary(post, user?.id, t);
+  const me = user ? { id: user.id, name: user.name } : null;
 
   // Optimistic: show the new reaction at once, then use the server's counts
   function react(type) {
     if (!requireLogin()) return;
-    const before = { myReaction: post.myReaction || null, reactionCounts: post.reactionCounts, reactionTotal: post.reactionTotal };
-    const next = applyReaction(post, type);
-    onUpdate((p) => applyReaction(p, type));
+    const before = {
+      myReaction: post.myReaction || null,
+      reactionCounts: post.reactionCounts,
+      reactionTotal: post.reactionTotal,
+      topReactors: post.topReactors,
+    };
+    const next = applyReaction(post, type, me);
+    onUpdate((p) => applyReaction(p, type, me));
     const seq = ++reactSeq.current;
     (next.myReaction ? reactToPost(post.id, next.myReaction) : removeReaction(post.id))
       .then((d) => {
@@ -282,10 +320,14 @@ export default function PostCard({ post, onUpdate, onRemove, onShared, initialCo
       )}
 
       <header className="flex items-start gap-3 px-4 pt-4">
-        <UserAvatar name={author.name} src={author.avatar} size="h-11 w-11 text-sm" />
+        <AuthorLink author={author} className="shrink-0" tabIndex={-1} aria-hidden="true">
+          <UserAvatar name={author.name} src={author.avatar} size="h-11 w-11 text-sm" />
+        </AuthorLink>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate font-semibold text-gray-900">{author.name}</span>
+            <AuthorLink author={author} className="truncate font-semibold text-gray-900 hover:underline">
+              {author.name}
+            </AuthorLink>
             <AuthorBadges author={author} t={t} />
             {post.sharedPost && (
               <span className="inline-flex items-center gap-1 text-sm text-gray-500">
@@ -354,28 +396,39 @@ export default function PostCard({ post, onUpdate, onRemove, onShared, initialCo
 
       {(total > 0 || commentCount > 0 || shareCount > 0) && (
         <div className="mt-3 flex items-center justify-between gap-3 px-4 text-sm text-gray-500">
-          <span className="flex min-w-0 items-center gap-1.5">
-            {total > 0 && (
-              <>
-                <span className="flex -space-x-1" aria-hidden="true">
-                  {top.map((r) => (
-                    <span key={r} className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs ring-2 ring-white">
-                      {REACTION_EMOJI[r]}
-                    </span>
-                  ))}
-                </span>
-                <span className="sr-only">{t("reactions", { count: total })}</span>
-                <span aria-hidden="true">{n(total)}</span>
-              </>
-            )}
-          </span>
+          {total > 0 ? (
+            <button
+              type="button"
+              onClick={() => setPeople("reactions")}
+              aria-haspopup="dialog"
+              aria-label={`${summary ? `${summary}. ` : ""}${t("reactions", { count: total })}. ${t("seeWhoReacted")}`}
+              className="flex min-w-0 items-center gap-1.5 hover:underline"
+            >
+              <span className="flex shrink-0 -space-x-1" aria-hidden="true">
+                {top.map((r) => (
+                  <span key={r} className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs ring-2 ring-white">
+                    {REACTION_EMOJI[r]}
+                  </span>
+                ))}
+              </span>
+              <span className="truncate" aria-hidden="true">
+                {summary || n(total)}
+              </span>
+            </button>
+          ) : (
+            <span />
+          )}
           <span className="flex shrink-0 items-center gap-3">
             {commentCount > 0 && (
-              <button type="button" onClick={() => setCommentsOpen((o) => !o)} className="hover:underline">
+              <button type="button" onClick={() => setCommentsOpen(true)} className="hover:underline">
                 {t("comments", { count: commentCount })}
               </button>
             )}
-            {shareCount > 0 && <span>{t("shares", { count: shareCount })}</span>}
+            {shareCount > 0 && (
+              <button type="button" onClick={() => setPeople("shares")} aria-haspopup="dialog" className="hover:underline">
+                {t("shares", { count: shareCount })}
+              </button>
+            )}
           </span>
         </div>
       )}
@@ -402,8 +455,19 @@ export default function PostCard({ post, onUpdate, onRemove, onShared, initialCo
       </div>
 
       {commentsOpen && (
-        <PostComments postId={post.id} t={t} n={n} date={date} onCount={(commentCount) => onUpdate({ commentCount })} />
+        <PostComments
+          postId={post.id}
+          postAuthorId={author.id}
+          focusCommentId={focusCommentId}
+          t={t}
+          n={n}
+          date={date}
+          onCount={(commentCount) => onUpdate({ commentCount })}
+        />
       )}
+
+      {people === "reactions" && <ReactionsDialog post={post} t={t} n={n} onClose={closePeople} />}
+      {people === "shares" && <SharesDialog post={post} t={t} date={date} onClose={closePeople} />}
 
       {reporting && (
         <ReportDialog

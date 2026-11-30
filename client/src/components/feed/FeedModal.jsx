@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 
 // Closes on Escape and stops the page behind from scrolling while open
@@ -15,19 +15,36 @@ function useModalBehaviour(onClose) {
   }, [onClose]);
 }
 
+// Moves focus into the dialog when it opens (unless something inside already took it) and
+// back to where it was when it closes
+function useDialogFocus(ref) {
+  useEffect(() => {
+    const prev = document.activeElement;
+    const el = ref.current;
+    if (el && !el.contains(document.activeElement)) el.focus();
+    return () => {
+      if (prev && typeof prev.focus === "function" && document.contains(prev)) prev.focus();
+    };
+  }, [ref]);
+}
+
 // A simple dialog: a sheet from the bottom on phones, a centred card on larger screens
 export default function FeedModal({ title, closeLabel, onClose, children }) {
+  const dialogRef = useRef(null);
   useModalBehaviour(onClose);
+  useDialogFocus(dialogRef);
   return (
     <div
       className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl outline-none sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-semibold text-gray-900">{title}</h2>

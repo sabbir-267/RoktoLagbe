@@ -18,6 +18,7 @@ import PostImage from "../models/PostImage.js";
 import PostReaction from "../models/PostReaction.js";
 import PostComment from "../models/PostComment.js";
 import PostReport from "../models/PostReport.js";
+import CommentLike from "../models/CommentLike.js";
 import Notification from "../models/Notification.js";
 import { loginThrough2fa } from "./helpers/twoFactorLogin.js";
 
@@ -278,8 +279,8 @@ const run = async () => {
   const notes = await feedNotes(alice);
   const cn = notes[notes.length - 1];
   check(
-    "  post author is notified (type feed, link /feed/<id>)",
-    notes.length === before + 1 && cn?.message === `${bob.name} commented on your post` && cn?.link === `/feed/${main.id}`,
+    "  post author is notified (type feed, link /feed/<id>?comment=<commentId>)",
+    notes.length === before + 1 && cn?.message === `${bob.name} commented on your post` && cn?.link === `/feed/${main.id}?comment=${c1.data?.comment?.id}`,
     JSON.stringify(cn)
   );
   const c2 = await C(alice, "Thank you!");
@@ -466,6 +467,7 @@ try {
     const posts = await Post.find({ author: { $in: users } }).select("_id").lean();
     const postIds = posts.map((p) => p._id);
     await PostComment.deleteMany({ $or: [{ post: { $in: postIds } }, { author: { $in: users } }] });
+    await CommentLike.deleteMany({ $or: [{ post: { $in: postIds } }, { user: { $in: users } }] });
     await PostReaction.deleteMany({ $or: [{ post: { $in: postIds } }, { user: { $in: users } }] });
     await PostReport.deleteMany({ $or: [{ post: { $in: postIds } }, { reporter: { $in: users } }] });
     await PostImage.deleteMany({ $or: [{ post: { $in: postIds } }, { owner: { $in: users } }] });

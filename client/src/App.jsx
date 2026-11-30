@@ -28,6 +28,7 @@ import Leaderboard from "./pages/Leaderboard";
 import Complaints from "./pages/Complaints";
 import Feed from "./pages/Feed";
 import FeedPost from "./pages/FeedPost";
+import FeedUser from "./pages/FeedUser";
 import DoctorsHome from "./pages/doctors/DoctorsHome";
 import AskDoctor from "./pages/doctors/AskDoctor";
 import DoctorJoin from "./pages/doctors/DoctorJoin";
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/complaints" element={<Complaints />} />
         <Route path="/feed" element={<Feed />} />
+        <Route path="/feed/user/:userId" element={<FeedUser />} />
         <Route path="/feed/:id" element={<FeedPost />} />
         <Route path="/doctors" element={<DoctorsHome />} />
         <Route path="/doctors/ask" element={<ProtectedRoute><AskDoctor /></ProtectedRoute>} />

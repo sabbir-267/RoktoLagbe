@@ -6,16 +6,20 @@ import mongoose from "mongoose";
 import Post, { REACTION_TYPES } from "../models/Post.js";
 import PostImage from "../models/PostImage.js";
 import PostReaction from "../models/PostReaction.js";
-import PostComment from "../models/PostComment.js";
+import PostComment, { MAX_MENTIONS } from "../models/PostComment.js";
 import PostReport from "../models/PostReport.js";
+import CommentLike from "../models/CommentLike.js";
 import User from "../models/User.js";
 import DonorProfile from "../models/DonorProfile.js";
-import { notifyFeed } from "../services/feedNotify.js";
+import { notifyFeed, notifyFeedAggregate } from "../services/feedNotify.js";
+import { emitToPost } from "../services/socket.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 export const POST_IMAGE_MAX_BYTES = 600 * 1024;
 const COMMENTS_PER_PAGE = 20;
+const LIST_PAGE_SIZE = 20; // who reacted / who shared
+const MENTIONABLE_MAX = 8;
 const ADMIN_PAGE_SIZE = 20;
 const IMAGE_PATH = /^\/api\/posts\/images\/([a-f0-9]{24})$/;
 const UNCLAIMED_IMAGE_TTL = 24 * 60 * 60 * 1000;
@@ -98,13 +102,33 @@ const buildViews = async (posts, viewer) => {
 
   const all = [...posts, ...originalById.values()];
   const ids = all.map((p) => p._id);
-  const [briefs, reactions, reports] = await Promise.all([
-    authorBriefs(all.map((p) => p.author)),
+  const [latest, reactions, reports] = await Promise.all([
+    // The 3 newest reactors of every post on the page in one query (3 so that, with the viewer
+    // taken out, 2 others are still left)
+    PostReaction.aggregate([
+      { $match: { post: { $in: ids } } },
+      { $group: { _id: "$post", users: { $topN: { n: 3, sortBy: { createdAt: -1, _id: -1 }, output: "$user" } } } },
+    ]),
     viewer ? PostReaction.find({ post: { $in: ids }, user: viewer._id }).select("post type").lean() : [],
     viewer ? PostReport.find({ post: { $in: ids }, reporter: viewer._id }).select("post").lean() : [],
   ]);
+  const latestBy = new Map(latest.map((l) => [String(l._id), l.users]));
+  const briefs = await authorBriefs([...all.map((p) => p.author), ...latest.flatMap((l) => l.users)]);
   const myReaction = new Map(reactions.map((r) => [String(r.post), r.type]));
   const reported = new Set(reports.map((r) => String(r.post)));
+
+  // Up to 2 people who reacted: the viewer first (if they reacted), then the newest
+  const topReactors = (p) => {
+    const out = [];
+    if (viewer && myReaction.has(String(p._id))) out.push({ id: viewer._id, name: viewer.name });
+    for (const u of latestBy.get(String(p._id)) || []) {
+      if (out.length >= 2) break;
+      if (sameId(u, viewer?._id)) continue;
+      const b = briefs.get(String(u));
+      if (b) out.push({ id: b.id, name: b.name });
+    }
+    return out;
+  };
 
   const view = (p) => {
     const mine = sameId(p.author, viewer?._id);
@@ -119,6 +143,7 @@ const buildViews = async (posts, viewer) => {
       reactionCounts: countsOf(p.reactionCounts),
       reactionTotal: reactionTotal(countsOf(p.reactionCounts)),
       myReaction: myReaction.get(String(p._id)) || null,
+      topReactors: topReactors(p),
       commentCount: Math.max(p.commentCount || 0, 0),
       shareCount: Math.max(p.shareCount || 0, 0),
       canEdit: mine,
@@ -142,16 +167,63 @@ const buildViews = async (posts, viewer) => {
 
 const buildView = async (post, viewer) => (await buildViews([post], viewer))[0];
 
+// CommentViews with a fixed number of queries. Without a viewer (guests, or the viewer-neutral
+// copy sent over the socket) likedByMe / canEdit / canDelete are all false.
 const commentViews = async (comments, post, viewer) => {
-  const briefs = await authorBriefs(comments.map((c) => c.author));
+  if (!comments.length) return [];
+  const [briefs, likes] = await Promise.all([
+    authorBriefs(comments.flatMap((c) => [c.author, ...(c.mentions || [])])),
+    viewer
+      ? CommentLike.find({ comment: { $in: comments.map((c) => c._id) }, user: viewer._id }).select("comment").lean()
+      : [],
+  ]);
+  const liked = new Set(likes.map((l) => String(l.comment)));
   const moderator = isAdmin(viewer) || sameId(post.author, viewer?._id);
   return comments.map((c) => ({
     id: c._id,
+    postId: c.post,
+    parentId: c.parent || null,
     text: c.text,
     createdAt: c.createdAt,
+    editedAt: c.editedAt || null,
     author: briefFor(briefs, c.author),
+    mentions: (c.mentions || [])
+      .map((m) => briefs.get(String(m)))
+      .filter(Boolean)
+      .map((b) => ({ id: b.id, name: b.name })),
+    likeCount: Math.max(c.likeCount || 0, 0),
+    likedByMe: liked.has(String(c._id)),
+    replyCount: c.parent ? 0 : Math.max(c.replyCount || 0, 0),
+    canEdit: !!viewer && sameId(c.author, viewer._id),
     canDelete: !!viewer && (moderator || sameId(c.author, viewer._id)),
   }));
+};
+
+// ---------- Live updates (best effort; never fail the request) ----------
+
+const broadcastActivity = async (postId) => {
+  try {
+    const p = await Post.findById(postId).select("reactionCounts commentCount shareCount").lean();
+    if (!p) return;
+    const reactionCounts = countsOf(p.reactionCounts);
+    emitToPost(p._id, "post:activity", {
+      postId: p._id,
+      reactionCounts,
+      reactionTotal: reactionTotal(reactionCounts),
+      commentCount: Math.max(p.commentCount || 0, 0),
+      shareCount: Math.max(p.shareCount || 0, 0),
+    });
+  } catch (err) {
+    console.error("Feed live update failed:", err.message);
+  }
+};
+
+const broadcast = (postId, event, data) => {
+  try {
+    emitToPost(postId, event, data);
+  } catch (err) {
+    console.error("Feed live update failed:", err.message);
+  }
 };
 
 // ---------- Feed ----------
@@ -244,7 +316,7 @@ export const updatePost = asyncHandler(async (req, res) => {
   res.json({ success: true, post: await buildView(updated, req.user) });
 });
 
-// DELETE /api/posts/:id   (author or admin). Removes its comments, reactions, reports and photo.
+// DELETE /api/posts/:id   (author or admin). Removes its comments (+ their likes), reactions, reports and photo.
 // Shares of it stay and show "no longer available".
 export const deletePost = asyncHandler(async (req, res) => {
   const post = await Post.findById(req.params.id).lean();
@@ -258,6 +330,7 @@ export const deletePost = asyncHandler(async (req, res) => {
   const imageMatch = post.image && IMAGE_PATH.exec(post.image);
   await Promise.all([
     PostComment.deleteMany({ post: post._id }),
+    CommentLike.deleteMany({ post: post._id }),
     PostReaction.deleteMany({ post: post._id }),
     PostReport.deleteMany({ post: post._id }),
     PostImage.deleteMany({ $or: [{ post: post._id }, ...(imageMatch ? [{ _id: imageMatch[1] }] : [])] }),
@@ -330,7 +403,9 @@ export const react = asyncHandler(async (req, res) => {
   const removed = await PostReaction.findOneAndDelete({ ...key, type });
   if (removed) {
     await decReaction(post._id, type);
-    return reactionResponse(res, post._id, null);
+    await reactionResponse(res, post._id, null);
+    broadcastActivity(post._id);
+    return;
   }
 
   // New reaction or switch. The returned document is the previous one (if any).
@@ -344,39 +419,199 @@ export const react = asyncHandler(async (req, res) => {
   }
   if (!prev) await incReaction(post._id, type);
   else if (prev.type !== type) await Promise.all([incReaction(post._id, type), decReaction(post._id, prev.type)]);
-  return reactionResponse(res, post._id, type);
+  if (!prev) await notifyReaction(post, req.user);
+  await reactionResponse(res, post._id, type);
+  broadcastActivity(post._id);
 });
+
+// "<name> reacted to your post" / "<name> and N others reacted to your post": one unread
+// notification per post, updated in place. N counts the other people who reacted (not the author).
+const notifyReaction = async (post, actor) => {
+  if (sameId(post.author, actor._id)) return;
+  const total = await PostReaction.countDocuments({ post: post._id, user: { $ne: post.author } });
+  const others = Math.max(total - 1, 0);
+  await notifyFeedAggregate(post.author, {
+    title: "New reactions",
+    message: others
+      ? `${actor.name} and ${others} ${others === 1 ? "other" : "others"} reacted to your post`
+      : `${actor.name} reacted to your post`,
+    link: `/feed/${post._id}`,
+  });
+};
 
 // DELETE /api/posts/:id/reaction
 export const unreact = asyncHandler(async (req, res) => {
   const post = await loadVisiblePost(req.params.id, req.user);
   const removed = await PostReaction.findOneAndDelete({ post: post._id, user: req.user._id }).lean();
   if (removed) await decReaction(post._id, removed.type);
-  return reactionResponse(res, post._id, null);
+  await reactionResponse(res, post._id, null);
+  if (removed) broadcastActivity(post._id);
+});
+
+// ---------- Who reacted / who shared ----------
+
+// GET /api/posts/:id/reactions?type=&cursor=   newest first, 20 per page
+export const listReactions = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const cursor = decodeCursor(req.query.cursor);
+  const filter = { post: post._id, ...(req.query.type ? { type: String(req.query.type) } : {}), ...cursorFilter(cursor, true) };
+  const rows = await PostReaction.find(filter).sort({ createdAt: -1, _id: -1 }).limit(LIST_PAGE_SIZE + 1).lean();
+  const page = rows.slice(0, LIST_PAGE_SIZE);
+  const briefs = await authorBriefs(page.map((r) => r.user));
+  const counts = countsOf(post.reactionCounts);
+  res.json({
+    success: true,
+    reactions: page.map((r) => ({ user: briefFor(briefs, r.user), type: r.type, createdAt: r.createdAt })),
+    counts,
+    total: reactionTotal(counts),
+    nextCursor: rows.length > LIST_PAGE_SIZE ? encodeCursor(page[page.length - 1]) : null,
+  });
+});
+
+// GET /api/posts/:id/shares?cursor=   visible re-shares, newest first, 20 per page.
+// linkShares = external share clicks = shareCount minus every re-share (hidden ones too).
+export const listShares = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const cursor = decodeCursor(req.query.cursor);
+  const visible = { sharedPost: post._id, hidden: { $ne: true } };
+  const [rows, total, reShares] = await Promise.all([
+    Post.find({ ...visible, ...cursorFilter(cursor, true) })
+      .select("author text createdAt")
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(LIST_PAGE_SIZE + 1)
+      .lean(),
+    Post.countDocuments(visible),
+    Post.countDocuments({ sharedPost: post._id }),
+  ]);
+  const page = rows.slice(0, LIST_PAGE_SIZE);
+  const briefs = await authorBriefs(page.map((p) => p.author));
+  res.json({
+    success: true,
+    shares: page.map((p) => ({ id: p._id, text: p.text || "", createdAt: p.createdAt, author: briefFor(briefs, p.author) })),
+    total,
+    linkShares: Math.max(0, (post.shareCount || 0) - reShares),
+    nextCursor: rows.length > LIST_PAGE_SIZE ? encodeCursor(page[page.length - 1]) : null,
+  });
 });
 
 // ---------- Comments ----------
 
-// GET /api/posts/:id/comments?cursor=   oldest first, 20 per page
-export const listComments = asyncHandler(async (req, res) => {
-  const post = await loadVisiblePost(req.params.id, req.user);
-  const cursor = decodeCursor(req.query.cursor);
-  const rows = await PostComment.find({ post: post._id, ...cursorFilter(cursor, false) })
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// True when "@Name" appears in the text as a whole name (case-insensitive): "@Tisha" matches
+// "@tisha," but not "@Tishan"
+const WORD_CHAR = /[\p{L}\p{M}\p{N}_]/u;
+const mentionedIn = (text, name) => {
+  const hay = text.toLocaleLowerCase();
+  const needle = `@${String(name || "").trim().toLocaleLowerCase()}`;
+  if (needle.length < 2) return false;
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) {
+    const next = hay.charAt(i + needle.length);
+    if (!next || !WORD_CHAR.test(next)) return true;
+  }
+  return false;
+};
+
+// Keeps only existing, active users (not the author) whose @Name is in the text; at most 10
+const resolveMentions = async (ids, text, authorId) => {
+  const wanted = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter(
+    (id) => /^[a-f0-9]{24}$/.test(id) && !sameId(id, authorId)
+  );
+  if (!wanted.length) return [];
+  const users = await User.find({ _id: { $in: wanted }, isActive: true }).select("name").lean();
+  const byId = new Map(users.map((u) => [String(u._id), u]));
+  return wanted
+    .filter((id) => byId.has(id) && mentionedIn(text, byId.get(id).name))
+    .slice(0, MAX_MENTIONS)
+    .map((id) => byId.get(id)._id);
+};
+
+const commentLink = (postId, commentId) => `/feed/${postId}?comment=${commentId}`;
+
+// One notification per person, highest priority wins: mention > reply > comment. Never yourself.
+const notifyNewComment = async ({ post, comment, actor, mentions, repliedTo }) => {
+  const plan = new Map();
+  const add = (userId, title, message) => {
+    if (!userId || sameId(userId, actor._id) || plan.has(String(userId))) return;
+    plan.set(String(userId), { title, message });
+  };
+  for (const m of mentions) add(m, "You were mentioned", `${actor.name} mentioned you in a comment`);
+  for (const r of repliedTo) add(r, "New reply", `${actor.name} replied to your comment`);
+  add(post.author, "New comment", `${actor.name} commented on your post`);
+  const link = commentLink(post._id, comment._id);
+  await Promise.all([...plan].map(([userId, n]) => notifyFeed(userId, { ...n, link })));
+};
+
+const pageOfComments = async (filter, cursor) => {
+  const rows = await PostComment.find({ ...filter, ...cursorFilter(cursor, false) })
     .sort({ createdAt: 1, _id: 1 })
     .limit(COMMENTS_PER_PAGE + 1)
     .lean();
   const page = rows.slice(0, COMMENTS_PER_PAGE);
-  res.json({
-    success: true,
-    comments: await commentViews(page, post, req.user),
-    nextCursor: rows.length > COMMENTS_PER_PAGE ? encodeCursor(page[page.length - 1]) : null,
-  });
+  return { page, nextCursor: rows.length > COMMENTS_PER_PAGE ? encodeCursor(page[page.length - 1]) : null };
+};
+
+const loadComment = async (post, commentId) => {
+  const comment = await PostComment.findOne({ _id: commentId, post: post._id }).lean();
+  if (!comment) throw new ApiError(404, "Comment not found");
+  return comment;
+};
+
+// The viewer-neutral copy sent to everyone watching the post
+const neutral = (view) => ({ ...view, likedByMe: false, canEdit: false, canDelete: false });
+
+// GET /api/posts/:id/comments?cursor=   top-level comments, oldest first, 20 per page
+export const listComments = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const { page, nextCursor } = await pageOfComments({ post: post._id, parent: null }, decodeCursor(req.query.cursor));
+  res.json({ success: true, comments: await commentViews(page, post, req.user), nextCursor });
 });
 
-// POST /api/posts/:id/comments   { text }
+// GET /api/posts/:id/comments/:commentId/replies?cursor=   oldest first, 20 per page
+export const listReplies = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const target = await loadComment(post, req.params.commentId);
+  const topId = target.parent || target._id;
+  const { page, nextCursor } = await pageOfComments({ post: post._id, parent: topId }, decodeCursor(req.query.cursor));
+  res.json({ success: true, replies: await commentViews(page, post, req.user), nextCursor });
+});
+
+// GET /api/posts/:id/comments/:commentId   one comment (+ its top-level parent) for deep links
+export const getComment = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const comment = await loadComment(post, req.params.commentId);
+  const parent = comment.parent ? await PostComment.findOne({ _id: comment.parent, post: post._id }).lean() : null;
+  const [view, parentView] = await commentViews(parent ? [comment, parent] : [comment], post, req.user);
+  res.json({ success: true, comment: view, parent: parentView || null });
+});
+
+// POST /api/posts/:id/comments   { text, parentId?, mentions? }
 export const addComment = asyncHandler(async (req, res) => {
   const post = await loadVisiblePost(req.params.id, req.user);
-  const comment = await PostComment.create({ post: post._id, author: req.user._id, text: str(req.body.text) });
+  const text = str(req.body.text);
+
+  // A reply to a reply is attached to the same top-level comment
+  let parent = null;
+  const repliedTo = [];
+  if (req.body.parentId) {
+    const target = await PostComment.findOne({ _id: req.body.parentId, post: post._id }).select("author parent").lean();
+    if (!target) throw new ApiError(404, "The comment you replied to no longer exists");
+    repliedTo.push(target.author);
+    parent = target.parent
+      ? await PostComment.findOne({ _id: target.parent, post: post._id }).select("author").lean()
+      : target;
+    if (!parent) throw new ApiError(404, "The comment you replied to no longer exists");
+    repliedTo.push(parent.author);
+  }
+  const mentions = await resolveMentions(req.body.mentions, text, req.user._id);
+
+  const comment = await PostComment.create({
+    post: post._id,
+    author: req.user._id,
+    text,
+    parent: parent?._id || null,
+    mentions,
+  });
   const updated = await Post.findOneAndUpdate({ _id: post._id }, { $inc: { commentCount: 1 } }, { new: true })
     .select("commentCount")
     .lean();
@@ -385,39 +620,200 @@ export const addComment = asyncHandler(async (req, res) => {
     await PostComment.deleteOne({ _id: comment._id });
     throw new ApiError(404, "Post not found");
   }
-  if (!sameId(post.author, req.user._id)) {
-    await notifyFeed(post.author, {
-      title: "New comment",
-      message: `${req.user.name} commented on your post`,
-      link: `/feed/${post._id}`,
-    });
+  if (parent) {
+    const p = await PostComment.findOneAndUpdate({ _id: parent._id }, { $inc: { replyCount: 1 } }, { new: true })
+      .select("_id")
+      .lean();
+    if (!p) {
+      // The parent was deleted meanwhile (its replies went with it)
+      await PostComment.deleteOne({ _id: comment._id });
+      await Post.updateOne({ _id: post._id, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } });
+      throw new ApiError(404, "The comment you replied to no longer exists");
+    }
   }
+  await notifyNewComment({ post, comment, actor: req.user, mentions, repliedTo });
+
   const [view] = await commentViews([comment.toObject()], post, req.user);
   res.status(201).json({ success: true, comment: view, commentCount: updated.commentCount });
+  if (!post.hidden) broadcast(post._id, "comment:new", { postId: post._id, comment: neutral(view) });
+  broadcastActivity(post._id);
 });
 
-// DELETE /api/posts/:id/comments/:commentId   comment author, post author or admin
+// PATCH /api/posts/:id/comments/:commentId   { text, mentions? }  comment author only.
+// Without `mentions` the existing ones are kept (if their @Name is still in the text).
+export const editComment = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const comment = await loadComment(post, req.params.commentId);
+  if (!sameId(comment.author, req.user._id)) throw new ApiError(403, "You can only edit your own comments");
+
+  const text = str(req.body.text);
+  const requested = Array.isArray(req.body.mentions) ? req.body.mentions : comment.mentions || [];
+  const mentions = await resolveMentions(requested, text, req.user._id);
+  const set = { mentions };
+  if (text !== comment.text) {
+    set.text = text;
+    set.editedAt = new Date();
+  }
+  const updated = await PostComment.findOneAndUpdate({ _id: comment._id }, { $set: set }, { new: true, runValidators: true }).lean();
+  if (!updated) throw new ApiError(404, "Comment not found");
+
+  const before = new Set((comment.mentions || []).map(String));
+  const added = mentions.filter((m) => !before.has(String(m)));
+  const link = commentLink(post._id, comment._id);
+  await Promise.all(
+    added.map((m) =>
+      notifyFeed(m, { title: "You were mentioned", message: `${req.user.name} mentioned you in a comment`, link })
+    )
+  );
+  const [view] = await commentViews([updated], post, req.user);
+  res.json({ success: true, comment: view });
+});
+
+// Lowers Post.commentCount by n without going below zero
+const decCommentCount = async (postId, n) => {
+  if (n <= 0) return;
+  const r = await Post.updateOne({ _id: postId, commentCount: { $gte: n } }, { $inc: { commentCount: -n } });
+  if (!r.matchedCount) await Post.updateOne({ _id: postId, commentCount: { $gt: 0 } }, { $set: { commentCount: 0 } });
+};
+
+// DELETE /api/posts/:id/comments/:commentId   comment author, post author or admin.
+// Deleting a top-level comment also deletes its replies; likes go with them.
 export const deleteComment = asyncHandler(async (req, res) => {
   const post = await loadVisiblePost(req.params.id, req.user);
-  const comment = await PostComment.findOne({ _id: req.params.commentId, post: post._id }).lean();
-  if (!comment) throw new ApiError(404, "Comment not found");
+  const comment = await loadComment(post, req.params.commentId);
   const allowed = sameId(comment.author, req.user._id) || sameId(post.author, req.user._id) || isAdmin(req.user);
   if (!allowed) throw new ApiError(403, "You can't delete this comment");
 
   const del = await PostComment.deleteOne({ _id: comment._id });
-  let commentCount;
   if (del.deletedCount) {
-    const p = await Post.findOneAndUpdate(
-      { _id: post._id, commentCount: { $gt: 0 } },
-      { $inc: { commentCount: -1 } },
-      { new: true }
-    ).select("commentCount").lean();
-    commentCount = p?.commentCount;
+    let removed = 1;
+    const gone = [comment._id];
+    if (!comment.parent) {
+      const replies = await PostComment.find({ parent: comment._id }).select("_id").lean();
+      gone.push(...replies.map((r) => r._id));
+      removed += (await PostComment.deleteMany({ parent: comment._id })).deletedCount;
+    } else {
+      await PostComment.updateOne({ _id: comment.parent, replyCount: { $gt: 0 } }, { $inc: { replyCount: -1 } });
+    }
+    await Promise.all([CommentLike.deleteMany({ comment: { $in: gone } }), decCommentCount(post._id, removed)]);
   }
-  if (commentCount === undefined) {
-    commentCount = (await Post.findById(post._id).select("commentCount").lean())?.commentCount ?? 0;
-  }
+  const commentCount = Math.max((await Post.findById(post._id).select("commentCount").lean())?.commentCount ?? 0, 0);
   res.json({ success: true, commentCount });
+  if (del.deletedCount) {
+    broadcast(post._id, "comment:deleted", { postId: post._id, commentId: comment._id, parentId: comment.parent || null });
+    broadcastActivity(post._id);
+  }
+});
+
+// ---------- Comment likes ----------
+
+// "<name> liked your comment" / "<name> and N others liked your comment", updated in place
+const notifyLike = async (post, comment, actor) => {
+  if (sameId(comment.author, actor._id)) return;
+  const total = await CommentLike.countDocuments({ comment: comment._id, user: { $ne: comment.author } });
+  const others = Math.max(total - 1, 0);
+  await notifyFeedAggregate(comment.author, {
+    title: "Comment likes",
+    message: others
+      ? `${actor.name} and ${others} ${others === 1 ? "other" : "others"} liked your comment`
+      : `${actor.name} liked your comment`,
+    link: commentLink(post._id, comment._id),
+  });
+};
+
+const likeCountOf = async (commentId) =>
+  Math.max((await PostComment.findById(commentId).select("likeCount").lean())?.likeCount ?? 0, 0);
+
+// PUT /api/posts/:id/comments/:commentId/like   idempotent
+export const likeComment = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const comment = await loadComment(post, req.params.commentId);
+  const key = { comment: comment._id, user: req.user._id };
+  let inserted = false;
+  try {
+    const r = await CommentLike.updateOne(key, { $setOnInsert: { ...key, post: post._id } }, { upsert: true });
+    inserted = r.upsertedCount === 1;
+  } catch (err) {
+    if (err.code !== 11000) throw err; // a parallel request liked it first
+  }
+  if (!inserted) return res.json({ success: true, liked: true, likeCount: await likeCountOf(comment._id) });
+
+  const c = await PostComment.findOneAndUpdate({ _id: comment._id }, { $inc: { likeCount: 1 } }, { new: true })
+    .select("likeCount")
+    .lean();
+  if (!c) {
+    await CommentLike.deleteOne(key);
+    throw new ApiError(404, "Comment not found");
+  }
+  await notifyLike(post, comment, req.user);
+  res.json({ success: true, liked: true, likeCount: c.likeCount });
+  broadcast(post._id, "comment:liked", { postId: post._id, commentId: comment._id, likeCount: c.likeCount });
+});
+
+// DELETE /api/posts/:id/comments/:commentId/like
+export const unlikeComment = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const comment = await loadComment(post, req.params.commentId);
+  const del = await CommentLike.deleteOne({ comment: comment._id, user: req.user._id });
+  if (del.deletedCount) {
+    await PostComment.updateOne({ _id: comment._id, likeCount: { $gt: 0 } }, { $inc: { likeCount: -1 } });
+  }
+  const likeCount = await likeCountOf(comment._id);
+  res.json({ success: true, liked: false, likeCount });
+  if (del.deletedCount) broadcast(post._id, "comment:liked", { postId: post._id, commentId: comment._id, likeCount });
+});
+
+// ---------- @mentions ----------
+
+// GET /api/posts/:id/mentionable?q=   up to 8 { id, name, avatar }: people on this post first
+// (author, commenters, reactors; name contains q), then other active users whose name starts
+// with q (only when q has 2+ characters). Never yourself, never phone/email.
+export const mentionable = asyncHandler(async (req, res) => {
+  const post = await loadVisiblePost(req.params.id, req.user);
+  const q = str(req.query.q).replace(/^@+/, "").trim().slice(0, 50);
+  const [commenters, reactors] = await Promise.all([
+    PostComment.distinct("author", { post: post._id }),
+    PostReaction.distinct("user", { post: post._id }),
+  ]);
+  const onPost = [post.author, ...commenters, ...reactors].filter((id) => !sameId(id, req.user._id));
+  const participants = await User.find({
+    _id: { $in: onPost },
+    isActive: true,
+    ...(q ? { name: new RegExp(escapeRegex(q), "i") } : {}),
+  })
+    .select("name avatar")
+    .sort({ name: 1 })
+    .limit(50)
+    .lean();
+  // The post author first, then by name
+  participants.sort((a, b) => Number(sameId(b._id, post.author)) - Number(sameId(a._id, post.author)));
+  let users = participants.slice(0, MENTIONABLE_MAX);
+  if (q.length >= 2 && users.length < MENTIONABLE_MAX) {
+    const others = await User.find({
+      _id: { $nin: [...onPost, req.user._id] },
+      isActive: true,
+      name: new RegExp(`^${escapeRegex(q)}`, "i"),
+    })
+      .select("name avatar")
+      .sort({ name: 1 })
+      .limit(MENTIONABLE_MAX - users.length)
+      .lean();
+    users = users.concat(others);
+  }
+  res.json({ success: true, users: users.map((u) => ({ id: u._id, name: u.name, avatar: u.avatar || null })) });
+});
+
+// ---------- A person's posts page ----------
+
+// GET /api/posts/authors/:userId   { author: AuthorBrief, postCount } (posts the viewer can see)
+export const getAuthor = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.userId).select("_id").lean();
+  if (!user) throw new ApiError(404, "User not found");
+  const [briefs, postCount] = await Promise.all([
+    authorBriefs([user._id]),
+    Post.countDocuments({ author: user._id, ...visibilityFilter(req.user) }),
+  ]);
+  res.json({ success: true, author: briefFor(briefs, user._id), postCount });
 });
 
 // ---------- Sharing ----------
@@ -435,6 +831,7 @@ export const sharePost = asyncHandler(async (req, res) => {
     sharedPost: original._id,
   });
   await Post.updateOne({ _id: original._id }, { $inc: { shareCount: 1 } });
+  broadcastActivity(original._id);
   if (!sameId(original.author, req.user._id)) {
     await notifyFeed(original.author, {
       title: "Your post was shared",
@@ -453,6 +850,7 @@ export const shareLink = asyncHandler(async (req, res) => {
     .lean();
   if (!p) throw new ApiError(404, "Post not found");
   res.json({ success: true, shareCount: p.shareCount });
+  broadcastActivity(post._id);
 });
 
 // ---------- Reports ----------

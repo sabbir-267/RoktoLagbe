@@ -17,6 +17,7 @@
     "test:avatar": "node src/scripts/avatarTests.js",
     "test:2fa": "node src/scripts/twoFactorTests.js",
     "test:feed": "node src/scripts/feedTests.js",
+    "test:feed:social": "node src/scripts/feedSocialTests.js",
     "test:match": "node src/scripts/matchingUnitTests.js",
     "test:match:live": "node src/scripts/matchingTests.js",
     "test:parser": "node src/scripts/parserUnitTests.js",

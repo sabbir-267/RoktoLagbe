@@ -33,8 +33,42 @@ export const removeReaction = (id) => api.delete(`/posts/${id}/reaction`).then((
 export const listComments = (id, cursor) =>
   api.get(`/posts/${id}/comments`, { params: cursor ? { cursor } : {} }).then((r) => r.data);
 
-// → { comment, commentCount }
-export const addComment = (id, text) => api.post(`/posts/${id}/comments`, { text }).then((r) => r.data);
+// body: { text, parentId?, mentions?: [userId] } → { comment, commentCount }
+export const addComment = (id, body) => api.post(`/posts/${id}/comments`, body).then((r) => r.data);
+
+// body: { text, mentions? } → { comment }
+export const editComment = (id, commentId, body) =>
+  api.patch(`/posts/${id}/comments/${commentId}`, body).then((r) => r.data);
+
+// Replies of a top-level comment → { replies, nextCursor }
+export const listReplies = (id, commentId, cursor) =>
+  api.get(`/posts/${id}/comments/${commentId}/replies`, { params: cursor ? { cursor } : {} }).then((r) => r.data);
+
+// One comment (+ its top-level parent when it is a reply) → { comment, parent }
+export const getComment = (id, commentId) => api.get(`/posts/${id}/comments/${commentId}`).then((r) => r.data);
+
+// → { liked, likeCount }
+export const likeComment = (id, commentId) => api.put(`/posts/${id}/comments/${commentId}/like`).then((r) => r.data);
+export const unlikeComment = (id, commentId) => api.delete(`/posts/${id}/comments/${commentId}/like`).then((r) => r.data);
+
+// People to @mention under a post → { users: [{ id, name, avatar }] } (up to 8)
+export const getMentionable = (id, q, signal) =>
+  api.get(`/posts/${id}/mentionable`, { params: { q }, signal }).then((r) => r.data);
+
+// Who reacted → { reactions: [{ user, type, createdAt }], counts, total, nextCursor }
+export const listReactions = (id, { type, cursor } = {}) => {
+  const params = {};
+  if (type) params.type = type;
+  if (cursor) params.cursor = cursor;
+  return api.get(`/posts/${id}/reactions`, { params }).then((r) => r.data);
+};
+
+// Who re-shared → { shares: [{ id, text, createdAt, author }], total, linkShares, nextCursor }
+export const listShares = (id, cursor) =>
+  api.get(`/posts/${id}/shares`, { params: cursor ? { cursor } : {} }).then((r) => r.data);
+
+// Header of a person's posts page → { author, postCount }
+export const getPostAuthor = (userId) => api.get(`/posts/authors/${userId}`).then((r) => r.data);
 
 // → { commentCount }
 export const deleteComment = (id, commentId) => api.delete(`/posts/${id}/comments/${commentId}`).then((r) => r.data);

@@ -96,3 +96,76 @@ Real time (optional, nice to have): none required; the client refreshes counts a
 - Navbar: "Feed" / "ফিড" link; footer link; notifications of type `feed` open `link`.
 - Admin portal: "Posts" tab – reported/hidden posts, hide/unhide, delete.
 - All text English + Bangla (`useT`), mobile-first, uses `UserAvatar`, existing card styles.
+
+---
+
+# Part 2 – who reacted, replies & @mentions, comment likes, live updates
+
+## Data changes
+- **PostComment** gains: `parent` (ObjectId PostComment | null – top-level comments have none; a reply to a
+  reply is attached to the same top-level comment), `mentions: [ObjectId User]` (≤ 10), `likeCount` (default 0),
+  `replyCount` (default 0, top-level only), `editedAt`. Index `{ post: 1, parent: 1, createdAt: 1 }`.
+  `Post.commentCount` counts top-level comments **and** replies.
+- **CommentLike** (`commentlikes`): `{ comment, user }`, unique `{ comment, user }`.
+- Notification `link` may carry a query: `/feed/<postId>?comment=<commentId>` (already a valid site path).
+
+## Shapes (additions)
+- `PostView` adds `topReactors: [{ id, name }]` – up to 2 people who reacted, the viewer first if they reacted,
+  then newest. The card shows "❤️🤝 You and Tisha", "Tisha and 3 others", etc.
+- `CommentView = { id, postId, parentId|null, text, createdAt, editedAt, author: AuthorBrief,
+   mentions: [{ id, name }], likeCount, likedByMe, replyCount, canEdit, canDelete }`
+- `ReactorView = { user: AuthorBrief, type, createdAt }`
+- `ShareView = { id (the share post id), text, createdAt, author: AuthorBrief }`
+
+## API (additions/changes, all under `/api/posts`)
+| method & path | who | notes |
+|---|---|---|
+| `GET /:id/reactions?type=&cursor=` | anyone | newest first, 20/page → `{ reactions: [ReactorView], counts: reactionCounts, total, nextCursor }`; `type` filters one reaction |
+| `GET /:id/shares?cursor=` | anyone | re-shares that are visible (not hidden), newest first, 20/page → `{ shares: [ShareView], total, linkShares, nextCursor }` where `linkShares = max(0, shareCount − re-share count)` |
+| `GET /:id/comments?cursor=` | anyone | **top-level only** now (oldest first, 20/page) → `{ comments: [CommentView], nextCursor }` |
+| `GET /:id/comments/:commentId/replies?cursor=` | anyone | replies of a top-level comment, oldest first, 20/page → `{ replies: [CommentView], nextCursor }` |
+| `GET /:id/comments/:commentId` | anyone | one comment (+ its top-level parent if it is a reply) → `{ comment, parent|null }` – used by deep links `?comment=` |
+| `POST /:id/comments` | logged in | `{ text, parentId?, mentions?: [userId] }` → 201 `{ comment, commentCount }`. `parentId` of a reply is normalized to its top-level comment; parent `replyCount` +1. Mentions kept only for existing active users whose `@Name` appears in the text (case-insensitive), max 10, never the author themself. |
+| `PATCH /:id/comments/:commentId` | comment author | `{ text, mentions? }` → `{ comment }`, sets `editedAt`; newly added mentions are notified |
+| `DELETE /:id/comments/:commentId` | comment author, post author, admin | deleting a top-level comment also deletes its replies (+ their likes); counts adjusted → `{ commentCount }` |
+| `PUT /:id/comments/:commentId/like` | logged in | → `{ liked: true, likeCount }` (idempotent) |
+| `DELETE /:id/comments/:commentId/like` | logged in | → `{ liked: false, likeCount }` |
+| `GET /:id/mentionable?q=` | logged in | up to 8 `{ id, name, avatar }`: people on this post first (author, commenters, reactors) matching `q` (name contains, case-insensitive), then other active users whose name starts with `q` (only when `q` ≥ 2 chars). Never phone/email. |
+| `GET /api/posts/authors/:userId` | anyone | `{ author: AuthorBrief, postCount }` (visible posts only) – header for a user's posts page |
+
+## Notifications (type `feed`; never notify yourself; one notification per person per action, priority mention > reply > comment)
+- Mentioned in a comment/reply: "<name> mentioned you in a comment" → link `/feed/<postId>?comment=<commentId>`
+- Reply to your comment: "<name> replied to your comment" → same link
+- Comment on your post: "<name> commented on your post" (existing) → same link
+- Reactions on your post: **one** unread notification per post, updated in place: "<name> reacted to your post" /
+  "<name> and N others reacted to your post" (N = total reactions − 1). If the existing one was already read, a new one is created.
+- Like on your comment: same aggregation per comment: "<name> liked your comment" / "... and N others liked your comment".
+- Re-share (existing) → link `/feed/<originalId>`.
+
+## Live updates (Socket.IO, logged-in users only – the chat socket already exists)
+- Client → server: `post:watch` `{ postIds: [id…] }` and `post:unwatch` `{ postIds }`. Server joins/leaves rooms
+  `post:<id>` for valid ObjectIds only, at most 100 watched posts per socket.
+- Server → room `post:<id>` after any change:
+  - `post:activity` `{ postId, reactionCounts, reactionTotal, commentCount, shareCount }`
+  - `comment:new` `{ postId, comment: CommentView }` – viewer-neutral (`likedByMe:false, canEdit:false, canDelete:false`);
+    the receiving client sets `canEdit/canDelete` itself (own comment, own post, admin).
+  - `comment:deleted` `{ postId, commentId, parentId }`
+  - `comment:liked` `{ postId, commentId, likeCount }`
+
+## Client
+- **Who reacted**: the counts row shows reaction icons + "You and Tisha" / "Tisha and 3 others"; clicking it opens a
+  dialog with tabs All · ❤️ n · 🤝 n · ✨ n listing people (avatar, name → their posts page, reaction icon), infinite scroll.
+- **Who shared**: "N shares" opens a dialog listing re-shares (avatar, name, their note, time, link to the share) plus
+  "and N people shared the link". **Comments count** opens the comments.
+- **Comments like social media**: each comment shows avatar, name (link), text with `@mentions` highlighted as links,
+  time, "edited", **Like** (count; filled when liked), **Reply**, and Edit/Delete in a small menu. Replies are indented
+  under the top-level comment with "View N replies" / "Hide replies". Reply opens a box pre-filled with `@Name `
+  (that person added to mentions). Typing `@` in any comment box opens a suggestion list (`mentionable`, debounced)
+  – choosing inserts `@Full Name ` and records the id; mentions whose text was deleted are dropped before sending.
+- **Deep links**: `/feed/:id?comment=<cid>` opens the post with comments, loads that comment (and its parent's
+  replies if it is a reply), scrolls to it and highlights it briefly.
+- **People's posts page**: `/feed/user/:userId` – header (avatar, name, role/donor badge, post count) + their posts
+  (infinite scroll, same cards). Author names everywhere link here.
+- **Live**: every rendered post card is watched while mounted (logged-in users); counts update live; new comments and
+  replies appear in open comment lists (dedupe by id), deletions/likes update live.
+- All text English + Bangla.

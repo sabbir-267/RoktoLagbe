@@ -13,5 +13,6 @@ const postReactionSchema = new mongoose.Schema(
 );
 
 postReactionSchema.index({ post: 1, user: 1 }, { unique: true });
+postReactionSchema.index({ post: 1, createdAt: -1, _id: -1 }); // who reacted, newest first
 
 export default mongoose.model("PostReaction", postReactionSchema);
