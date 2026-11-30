@@ -1,8 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
+import { playNotificationSound, unlockNotificationSound } from "../utils/notificationSound";
 import { useAuth } from "./AuthContext";
 import { TOKEN_KEY, API_ORIGIN } from "../services/api";
 import { getMessagesUnread } from "../services/messages";
+
+// The first click or key press allows notification sounds (browser autoplay rules)
+unlockNotificationSound();
 
 const MessagesContext = createContext(null);
 
@@ -49,7 +53,10 @@ export function MessagesProvider({ children }) {
     s.on("message:new", onNew);
     s.on("conversation:read", refreshUnread);
     // The notification bell lives in another context; nudge it to refresh now
-    s.on("notification:new", () => window.dispatchEvent(new Event("notifications:refresh")));
+    s.on("notification:new", () => {
+      window.dispatchEvent(new Event("notifications:refresh"));
+      playNotificationSound();
+    });
 
     return () => {
       s.off();

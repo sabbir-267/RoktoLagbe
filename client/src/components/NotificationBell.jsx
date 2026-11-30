@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Bell, BellOff } from "lucide-react";
+import { Bell, BellOff, Volume2, VolumeX } from "lucide-react";
+import { soundEnabled, setSoundEnabled, playNotificationSound } from "../utils/notificationSound";
 import { useNotifications } from "../context/NotificationsContext";
 import { listNotifications, markRead, markAllRead } from "../services/notifications";
 import { normalizeNotification, notificationLink } from "../utils/notifications";
@@ -19,6 +20,15 @@ export default function NotificationBell() {
   const { unreadCount, setUnreadCount, refresh } = useNotifications();
 
   const [open, setOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(soundEnabled);
+
+  function toggleSound() {
+    const next = !soundOn;
+    setSoundEnabled(next);
+    setSoundOn(next);
+    if (next) playNotificationSound({ force: true }); // a sample, so they hear what it sounds like
+    toast(next ? t("soundOnToast") : t("soundOffToast"), { icon: next ? "🔔" : "🔕" });
+  }
   const [panel, setPanel] = useState({ status: "idle", items: [], error: "" });
   const wrapRef = useRef(null);
 
@@ -111,15 +121,27 @@ export default function NotificationBell() {
         <div className="fixed inset-x-3 top-[4.5rem] z-50 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
             <h2 className="font-semibold text-brand-blue">{t("title")}</h2>
-            {unreadCount > 0 && (
+            <div className="flex items-center gap-3">
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={readAll}
+                  className="text-xs font-semibold text-brand-blue hover:underline"
+                >
+                  {t("markAllRead")}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={readAll}
-                className="text-xs font-semibold text-brand-blue hover:underline"
+                onClick={toggleSound}
+                aria-pressed={soundOn}
+                aria-label={soundOn ? t("soundOff") : t("soundOn")}
+                title={soundOn ? t("soundOff") : t("soundOn")}
+                className="rounded-md p-1 text-gray-500 transition hover:bg-gray-100 hover:text-gray-800"
               >
-                {t("markAllRead")}
+                {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
               </button>
-            )}
+            </div>
           </div>
 
           <div className="max-h-[60vh] overflow-y-auto">
