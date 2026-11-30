@@ -20,6 +20,8 @@ const TITLES = [
   [/^\/eligibility/, "titleEligibility"],
   [/^\/leaderboard/, "titleLeaderboard"],
   [/^\/complaints/, "titleComplaints"],
+  [/^\/feed\/[^/]+/, "titlePost"],
+  [/^\/feed/, "titleFeed"],
   [/^\/doctors\/ask/, "titleAskDoctor"],
   [/^\/doctors\/join/, "titleJoinDoctor"],
   [/^\/doctors/, "titleDoctors"],

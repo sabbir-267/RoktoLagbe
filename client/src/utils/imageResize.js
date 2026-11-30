@@ -54,3 +54,38 @@ export async function squareAvatar(file) {
   if (!blob) throw new Error("cantRead");
   return blob;
 }
+
+// Shrinks a photo for a feed post in the browser: keeps its shape, longest side at most
+// POST_IMAGE_MAX px, re-encoded (dropping camera data such as GPS location).
+// Throws an Error whose message is a key: "notImage" | "tooBig" | "cantRead"
+export const POST_IMAGE_MAX = 1280;
+
+export async function resizePostImage(file) {
+  if (!file || !file.type.startsWith("image/")) throw new Error("notImage");
+  if (file.size > MAX_INPUT_BYTES) throw new Error("tooBig");
+
+  let img;
+  try {
+    img = await loadImage(file);
+  } catch {
+    throw new Error("cantRead");
+  }
+  const w = img.width;
+  const h = img.height;
+  if (!w || !h) throw new Error("cantRead");
+  const scale = Math.min(1, POST_IMAGE_MAX / Math.max(w, h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; // transparent PNGs get a white background
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close?.();
+
+  let blob = await toBlob(canvas, "image/webp", 0.82);
+  if (!blob || blob.type !== "image/webp") blob = await toBlob(canvas, "image/jpeg", 0.82);
+  if (!blob) throw new Error("cantRead");
+  return blob;
+}

@@ -11,6 +11,7 @@ import AdminBanks from "./AdminBanks";
 import AdminDonors from "./AdminDonors";
 import AdminComplaints from "./AdminComplaints";
 import AdminDoctors from "./AdminDoctors";
+import AdminPosts from "./AdminPosts";
 
 const TABS = [
   { key: "overview", label: "Overview" },
@@ -19,6 +20,7 @@ const TABS = [
   { key: "doctors", label: "Doctors" },
   { key: "users", label: "Users" },
   { key: "complaints", label: "Complaints" },
+  { key: "posts", label: "Posts" },
 ];
 
 export default function AdminPortal() {
@@ -59,6 +61,7 @@ export default function AdminPortal() {
         {tab === "doctors" && <AdminDoctors />}
         {tab === "users" && <AdminUsers />}
         {tab === "complaints" && <AdminComplaints />}
+        {tab === "posts" && <AdminPosts />}
       </div>
     </div>
   );

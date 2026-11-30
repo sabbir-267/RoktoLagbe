@@ -5,6 +5,7 @@ import {
   listDoctorApplications, reviewDoctor,
 } from "../controllers/adminController.js";
 import { setVisibility } from "../controllers/consultationController.js";
+import { adminListPosts, adminSetHidden } from "../controllers/postController.js";
 import { DOCTOR_STATUSES } from "../models/DoctorProfile.js";
 import { protect, authorize } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -104,6 +105,23 @@ router.patch(
   [idRule, body("hiddenFromPublic").isBoolean({ strict: true }).withMessage("hiddenFromPublic must be true or false")],
   validate,
   setVisibility
+);
+
+// News feed moderation (deleting uses the normal DELETE /api/posts/:id)
+router.get(
+  "/posts",
+  [
+    query("status").optional().isIn(["reported", "hidden", "all"]).withMessage("status must be reported, hidden or all"),
+    query("page").optional().isInt({ min: 1 }),
+  ],
+  validate,
+  adminListPosts
+);
+router.patch(
+  "/posts/:id",
+  [idRule, body("hidden").isBoolean({ strict: true }).withMessage("hidden must be true or false")],
+  validate,
+  adminSetHidden
 );
 
 export default router;

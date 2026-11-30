@@ -28,6 +28,7 @@ export default {
     type_expiry_alert: "Expiry alert",
     type_system: "Notice",
     type_consultation: "Doctor consultation",
+    type_feed: "Feed activity",
     // Relative times
     justNow: "Just now",
     minAgo_one: "{count} min ago",
@@ -64,6 +65,7 @@ export default {
     type_expiry_alert: "মেয়াদ শেষের সতর্কতা",
     type_system: "নোটিশ",
     type_consultation: "ডাক্তারের পরামর্শ",
+    type_feed: "ফিডের খবর",
     justNow: "এইমাত্র",
     minAgo_one: "{count} মিনিট আগে",
     minAgo_other: "{count} মিনিট আগে",

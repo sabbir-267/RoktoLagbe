@@ -16,6 +16,7 @@ const LINKS = [
   { to: "/donors", key: "navDonors" },
   { to: "/requests", key: "navRequests" },
   { to: "/blood-banks", key: "navBanks" },
+  { to: "/feed", key: "navFeed" },
   { to: "/leaderboard", key: "navLeaderboard" },
   { to: "/doctors", key: "navDoctors" },
 ];

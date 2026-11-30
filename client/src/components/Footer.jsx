@@ -23,6 +23,7 @@ const COLUMNS = [
       ["/register", "fBecomeDonor"],
       ["/eligibility", "fWhoCanDonate"],
       ["/leaderboard", "fLeaderboard"],
+      ["/feed", "fFeed"],
       ["/donor-profile", "fDonorProfile"],
     ],
   },
