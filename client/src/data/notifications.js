@@ -1,4 +1,4 @@
-import { HeartPulse, ClipboardCheck, Clock, Info, Stethoscope, Newspaper } from "lucide-react";
+import { HeartPulse, ClipboardCheck, Clock, Info, Stethoscope, Newspaper, Bike } from "lucide-react";
 
 // One look per notification type the backend can send
 export const TYPE_META = {
@@ -25,6 +25,12 @@ export const TYPE_META = {
     label: "Doctor consultation",
     bg: "bg-teal-50",
     text: "text-teal-700",
+  },
+  ride: {
+    icon: Bike,
+    label: "Free ride",
+    bg: "bg-indigo-50",
+    text: "text-indigo-700",
   },
   feed: {
     icon: Newspaper,

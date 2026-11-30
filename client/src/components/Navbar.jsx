@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  Menu, X, LogOut, LayoutDashboard, ShieldCheck, Building2, HeartPulse, Settings, ChevronDown, MessageCircle, MessageSquareWarning, Stethoscope,
+  Menu, X, LogOut, LayoutDashboard, ShieldCheck, Building2, HeartPulse, Settings, ChevronDown, MessageCircle, MessageSquareWarning, Stethoscope, Bike,
 } from "lucide-react";
 import useT from "../i18n/useT";
 import layout from "../i18n/layout";
@@ -74,6 +74,7 @@ export default function Navbar() {
   const accountLinks = user
     ? [
         ...(portal ? [portal] : []),
+        ...(user.riderStatus === "approved" ? [{ to: "/rider-portal", label: t("riderPortal"), icon: Bike }] : []),
         { to: "/dashboard", label: t("dashboard"), icon: LayoutDashboard },
         { to: "/donor-profile", label: t("donorProfile"), icon: HeartPulse },
         { to: "/consultations", label: t("myQuestions"), icon: Stethoscope },

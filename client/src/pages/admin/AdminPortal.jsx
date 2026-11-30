@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ShieldCheck, Users, Building2, HeartPulse, ClipboardList, Droplet, MessageSquareWarning, Stethoscope } from "lucide-react";
+import { ShieldCheck, Users, Building2, HeartPulse, ClipboardList, Droplet, MessageSquareWarning, Stethoscope, Bike } from "lucide-react";
 import { getAdminStats } from "../../services/admin";
 import { normalizeStock } from "../../utils/banks";
 import { parseError } from "../../utils/errors";
@@ -12,12 +12,14 @@ import AdminDonors from "./AdminDonors";
 import AdminComplaints from "./AdminComplaints";
 import AdminDoctors from "./AdminDoctors";
 import AdminPosts from "./AdminPosts";
+import AdminRiders from "./AdminRiders";
 
 const TABS = [
   { key: "overview", label: "Overview" },
   { key: "banks", label: "Blood banks" },
   { key: "donors", label: "Donors" },
   { key: "doctors", label: "Doctors" },
+  { key: "riders", label: "Riders" },
   { key: "users", label: "Users" },
   { key: "complaints", label: "Complaints" },
   { key: "posts", label: "Posts" },
@@ -59,6 +61,7 @@ export default function AdminPortal() {
         {tab === "banks" && <AdminBanks />}
         {tab === "donors" && <AdminDonors />}
         {tab === "doctors" && <AdminDoctors />}
+        {tab === "riders" && <AdminRiders />}
         {tab === "users" && <AdminUsers />}
         {tab === "complaints" && <AdminComplaints />}
         {tab === "posts" && <AdminPosts />}
@@ -114,6 +117,9 @@ function Overview({ goTo }) {
   const doctors = res.stats.doctors || null;
   const consultations = res.stats.consultations || null;
   const pendingDoctors = doctors?.pending || 0;
+  const riders = res.stats.riders || null;
+  const rides = res.stats.rides || null;
+  const pendingRiders = riders?.pending || 0;
 
   return (
     <div className="space-y-6">
@@ -143,6 +149,24 @@ function Overview({ goTo }) {
           <button
             type="button"
             onClick={() => goTo("doctors")}
+            className="rounded-lg bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700"
+          >
+            Review
+          </button>
+        </div>
+      )}
+
+      {pendingRiders > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <span className="flex items-center gap-2">
+            <Bike size={18} />
+            <span>
+              <strong>{pendingRiders}</strong> rider application{pendingRiders === 1 ? " is" : "s are"} waiting for review.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => goTo("riders")}
             className="rounded-lg bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700"
           >
             Review
@@ -228,6 +252,22 @@ function Overview({ goTo }) {
             ]}
             action="Review doctors"
             onAction={() => goTo("doctors")}
+          />
+        )}
+        {(riders || rides) && (
+          <Card
+            icon={Bike}
+            title="Volunteer riders"
+            value={riders ? riders.approved || 0 : rides.completed || 0}
+            tone="text-indigo-700"
+            lines={[
+              ...(riders
+                ? [`${riders.approved || 0} approved riders`, `${riders.availableNow || 0} available now`, `${pendingRiders} applications pending`]
+                : []),
+              ...(rides ? [`${rides.active || 0} rides in progress`, `${rides.completed || 0} free rides completed`] : []),
+            ]}
+            action="Review riders"
+            onAction={() => goTo("riders")}
           />
         )}
       </div>
