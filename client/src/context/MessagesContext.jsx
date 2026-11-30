@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { playNotificationSound, unlockNotificationSound } from "../utils/notificationSound";
+import { playMessageSound, playNotificationSound, unlockNotificationSound } from "../utils/notificationSound";
 import { useAuth } from "./AuthContext";
 import { TOKEN_KEY, API_ORIGIN } from "../services/api";
 import { getMessagesUnread } from "../services/messages";
@@ -44,9 +44,13 @@ export function MessagesProvider({ children }) {
     const onDisconnect = () => setConnected(false);
     const onNew = ({ message, conversation }) => {
       const mine = String(message.sender) === String(userId);
-      if (!mine && activeRef.current !== String(conversation.id)) {
+      if (mine) return;
+      const viewing = activeRef.current === String(conversation.id);
+      if (!viewing) {
         setStored((st) => ({ userId, count: (st.userId === userId ? st.count : 0) + 1 }));
       }
+      // No sound when this chat is already open on screen
+      if (!viewing || document.visibilityState !== "visible") playMessageSound();
     };
     s.on("connect", onConnect);
     s.on("disconnect", onDisconnect);
