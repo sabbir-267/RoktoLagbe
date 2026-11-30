@@ -133,6 +133,17 @@ export default function Navbar() {
             </Link>
           )}
           {user && <NotificationBell />}
+          {user && (
+            // Round profile picture next to the bell: opens the dashboard
+            <Link
+              to="/dashboard"
+              aria-label={t("dashboard")}
+              title={t("dashboard")}
+              className="ml-0.5 rounded-full ring-2 ring-transparent transition hover:ring-brand-red/30 focus-visible:ring-brand-red/50"
+            >
+              <Avatar user={user} size="h-8 w-8 text-sm" />
+            </Link>
+          )}
 
           {user ? (
             <div className="relative hidden xl:block" ref={menuRef}>
@@ -141,9 +152,9 @@ export default function Navbar() {
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition hover:bg-gray-100"
+                aria-label={t("accountMenu")}
+                className="flex items-center rounded-full p-1.5 transition hover:bg-gray-100"
               >
-                <Avatar user={user} />
                 <ChevronDown size={16} className={`text-gray-500 transition ${menuOpen ? "rotate-180" : ""}`} />
               </button>
 
