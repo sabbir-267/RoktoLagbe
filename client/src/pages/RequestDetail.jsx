@@ -23,7 +23,6 @@ import { toWhatsAppNumber } from "../utils/phone";
 import { parseError } from "../utils/errors";
 import DonorMatches from "../components/DonorMatches";
 import DonorTripCard from "../components/trip/DonorTripCard";
-import DonorRideCard from "../components/ride/DonorRideCard";
 import RequesterTripsPanel from "../components/trip/RequesterTripsPanel";
 import { fromLngLat } from "../components/map/geo";
 import Spinner from "../components/Spinner";
@@ -389,9 +388,6 @@ export default function RequestDetail() {
           {user && !r.isMine && active && r.myResponse === "accepted" && (
             <DonorTripCard requestId={r.id} hospital={hospitalPoint} />
           )}
-
-          {/* Free ride from a volunteer rider for a donor who said yes */}
-          {user && !r.isMine && active && r.myResponse === "accepted" && <DonorRideCard requestId={r.id} />}
         </div>
 
         {/* Contact */}

@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
 import DonorProfile from "../models/DonorProfile.js";
-import RiderProfile from "../models/RiderProfile.js";
 import PasswordReset from "../models/PasswordReset.js";
 import EmailToken from "../models/EmailToken.js";
 import { sendSms, smsAvailable } from "../services/smsService.js";
@@ -141,7 +140,7 @@ export const login = asyncHandler(async (req, res) => {
   if (!ok || !user.isActive) throw new ApiError(401, "Invalid phone/email or password");
 
   // Admin, doctor and bank staff accounts get a code by email instead of a session
-  res.json(await sessionOrChallenge(user, publicUser, await accountFlags(user._id)));
+  res.json(await sessionOrChallenge(user, publicUser, { isDonor: await isDonor(user._id) }));
 });
 
 export const googleLogin = asyncHandler(async (req, res) => {
@@ -186,7 +185,7 @@ export const googleLogin = asyncHandler(async (req, res) => {
   if (!user.isActive) throw new ApiError(401, "Account is deactivated");
 
   res.status(isNewUser ? 201 : 200).json({
-    ...(await sessionOrChallenge(user, publicUser, isNewUser ? { isDonor: false, riderStatus: null } : await accountFlags(user._id))),
+    ...(await sessionOrChallenge(user, publicUser, { isDonor: isNewUser ? false : await isDonor(user._id) })),
     isNewUser,
   });
 });
@@ -226,18 +225,9 @@ export const setPhone = asyncHandler(async (req, res) => {
 // Whether this account already has a donor profile (the site hides "Become a donor" for donors)
 const isDonor = async (userId) => !!(await DonorProfile.exists({ user: userId }));
 
-// The volunteer rider application status, or null (the site shows "Rider portal" when approved)
-const riderStatusOf = async (userId) => (await RiderProfile.findOne({ user: userId }).select("status").lean())?.status ?? null;
-
-// Account flags sent with login replies and /auth/me
-const accountFlags = async (userId) => {
-  const [donor, riderStatus] = await Promise.all([isDonor(userId), riderStatusOf(userId)]);
-  return { isDonor: donor, riderStatus };
-};
-
 export const getMe = asyncHandler(async (req, res) => {
-  const [hasPassword, flags] = await Promise.all([userHasPassword(req.user._id), accountFlags(req.user._id)]);
-  res.json({ success: true, user: publicUser(req.user, { hasPassword, ...flags }) });
+  const [hasPassword, donor] = await Promise.all([userHasPassword(req.user._id), isDonor(req.user._id)]);
+  res.json({ success: true, user: publicUser(req.user, { hasPassword, isDonor: donor }) });
 });
 
 // ---------- Account settings ----------
@@ -465,4 +455,4 @@ export const resetPasswordEmail = asyncHandler(async (req, res) => {
 });
 
 // Two-step verification steps that finish a login (controllers/twoFactorController.js)
-export const verifyTwoFactorLogin = verifyTwoFactor(publicUser, (u) => accountFlags(u._id));
+export const verifyTwoFactorLogin = verifyTwoFactor(publicUser, async (u) => ({ isDonor: await isDonor(u._id) }));

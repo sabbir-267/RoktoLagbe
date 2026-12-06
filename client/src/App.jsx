@@ -35,8 +35,6 @@ import DoctorJoin from "./pages/doctors/DoctorJoin";
 import MyConsultations from "./pages/doctors/MyConsultations";
 import ConsultationDetail from "./pages/doctors/ConsultationDetail";
 import DoctorPortal from "./pages/doctors/DoctorPortal";
-import RiderJoin from "./pages/riders/RiderJoin";
-import RiderPortal from "./pages/riders/RiderPortal";
 import AdminPortal from "./pages/admin/AdminPortal";
 import BankPortal from "./pages/bank/BankPortal";
 import BankApply from "./pages/bank/BankApply";
@@ -79,8 +77,6 @@ export default function App() {
         <Route path="/consultations" element={<ProtectedRoute><MyConsultations /></ProtectedRoute>} />
         <Route path="/consultations/:id" element={<ProtectedRoute><ConsultationDetail /></ProtectedRoute>} />
         <Route path="/doctor-portal" element={<ProtectedRoute roles={["doctor"]}><DoctorPortal /></ProtectedRoute>} />
-        <Route path="/riders/join" element={<ProtectedRoute><RiderJoin /></ProtectedRoute>} />
-        <Route path="/rider-portal" element={<ProtectedRoute><RiderPortal /></ProtectedRoute>} />
         <Route path="/login" element={<Login />} />
         <Route path="/two-step" element={<TwoStep />} />
         <Route path="/register" element={<Register />} />

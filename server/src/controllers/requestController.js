@@ -8,7 +8,6 @@ import { normalizeBloodGroup } from "../utils/bloodGroup.js";
 import { urgencyFromNeededBy } from "../utils/urgency.js";
 import { REQUEST_GRACE_MS } from "../services/requestService.js";
 import { endTripsForRequest } from "./tripController.js";
-import { cancelRidesForRequest } from "../services/rideService.js";
 import { recordRequestDonation } from "./requestDonationController.js";
 
 const MAX_ACTIVE_PER_USER = 3;
@@ -237,10 +236,7 @@ export const setStatus = asyncHandler(async (req, res) => {
   );
   if (!updated) throw new ApiError(409, "This request was just changed by someone else. Refresh and try again.");
   // A closed request ends any live trips and clears their coordinates
-  if (!ACTIVE.includes(status)) {
-    await endTripsForRequest(updated._id);
-    await cancelRidesForRequest(updated._id); // free rides to a closed request are cancelled
-  }
+  if (!ACTIVE.includes(status)) await endTripsForRequest(updated._id);
 
   // Fulfilled = the donors who said yes gave blood: record it for each of them (resets their last
   // donation date, adds it to their history and the leaderboard). The requester can untick donors

@@ -33,7 +33,6 @@ export default {
     type_system: "Notice",
     type_consultation: "Doctor consultation",
     type_feed: "Feed activity",
-    type_ride: "Free ride",
     // Relative times
     justNow: "Just now",
     minAgo_one: "{count} min ago",
@@ -75,7 +74,6 @@ export default {
     type_system: "নোটিশ",
     type_consultation: "ডাক্তারের পরামর্শ",
     type_feed: "ফিডের খবর",
-    type_ride: "ফ্রি রাইড",
     justNow: "এইমাত্র",
     minAgo_one: "{count} মিনিট আগে",
     minAgo_other: "{count} মিনিট আগে",

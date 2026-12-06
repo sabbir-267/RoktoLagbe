@@ -5,7 +5,7 @@ import { isSitePath } from "./Complaint.js";
 const notificationSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    type: { type: String, enum: ["donor_match", "request_update", "expiry_alert", "system", "consultation", "feed", "ride"], required: true },
+    type: { type: String, enum: ["donor_match", "request_update", "expiry_alert", "system", "consultation", "feed"], required: true },
     title: String,
     message: String,
     relatedRequest: { type: mongoose.Schema.Types.ObjectId, ref: "BloodRequest" },

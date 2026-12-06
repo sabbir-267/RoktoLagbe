@@ -33,7 +33,6 @@ const COLUMNS = [
       ["/bank-portal/register", "fRegisterBank"],
       ["/bank-portal", "fBankPortal"],
       ["/doctors/join", "fJoinDoctor"],
-      ["/riders/join", "fBecomeRider"],
     ],
   },
   {

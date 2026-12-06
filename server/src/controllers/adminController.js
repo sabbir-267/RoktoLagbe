@@ -13,11 +13,6 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { normalizeBloodGroup } from "../utils/bloodGroup.js";
 import { eligibleCutoff, isEligibleNow, nextEligibleDate } from "../utils/eligibility.js";
 import { historyFor } from "../services/donationHistory.js";
-import RiderProfile from "../models/RiderProfile.js";
-import RideRequest from "../models/RideRequest.js";
-import {
-  availableNowFilter, cancelRidesForRider, notifyRide, refreshAvailability, toRiderOwn,
-} from "../services/rideService.js";
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const str = (v) => (typeof v === "string" ? v.trim() : "");
@@ -75,13 +70,6 @@ export const getStats = asyncHandler(async (req, res) => {
     Consultation.countDocuments({ status: "open" }),
     Consultation.countDocuments({ status: "answered" }),
   ]);
-  const [approvedRiders, pendingRiders, availableRiders, activeRides, completedRides] = await Promise.all([
-    RiderProfile.countDocuments({ status: "approved" }),
-    RiderProfile.countDocuments({ status: "pending" }),
-    RiderProfile.countDocuments(availableNowFilter(now)),
-    RideRequest.countDocuments({ status: { $in: ["accepted", "picked_up"] } }),
-    RideRequest.countDocuments({ status: "completed" }),
-  ]);
 
   const requests = Object.fromEntries(requestsByStatus.map((r) => [r._id, r.count]));
   const stock = Object.fromEntries(unitsByGroup.map((r) => [r._id, r.units]));
@@ -97,8 +85,6 @@ export const getStats = asyncHandler(async (req, res) => {
       complaints: { open: openComplaints, inReview: inReviewComplaints },
       doctors: { approved: approvedDoctors, pending: pendingDoctors },
       consultations: { open: openConsultations, answered: answeredConsultations },
-      riders: { approved: approvedRiders, pending: pendingRiders, availableNow: availableRiders },
-      rides: { active: activeRides, completed: completedRides },
     },
   });
 });
@@ -356,76 +342,4 @@ export const reviewDoctor = asyncHandler(async (req, res) => {
       user: { id: profile.user._id, name: profile.user.name, phone: profile.user.phone, email: profile.user.email },
     },
   });
-});
-
-// ---------- Volunteer riders ----------
-
-const RIDER_STATUS_TEXT = {
-  approved: "approved. Turn on “Available now” in the rider portal to start receiving ride requests",
-  rejected: "not approved",
-  suspended: "suspended",
-};
-
-// GET /api/admin/riders?status=&q=&page=
-export const listRiderApplications = asyncHandler(async (req, res) => {
-  const { page, limit } = pageParams(req);
-  const filter = {};
-  if (str(req.query.status)) filter.status = req.query.status;
-  const q = str(req.query.q);
-  if (q) {
-    const re = new RegExp(escapeRegex(q), "i");
-    const userIds = await User.find({ $or: [{ name: re }, { phone: re }, { email: re }] }).distinct("_id");
-    filter.$or = [{ user: { $in: userIds } }, { vehicleNumber: re }, { licenseNo: re }, { district: re }, { area: re }];
-  }
-
-  const [rows, total] = await Promise.all([
-    RiderProfile.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .populate("user", "name phone email"),
-    RiderProfile.countDocuments(filter),
-  ]);
-  for (const p of rows) await refreshAvailability(p);
-  res.json({ success: true, ...paged(page, limit, total), riders: rows.map((p) => toRiderOwn(p, { withUser: true })) });
-});
-
-// PATCH /api/admin/riders/:id   Body: { status: approved|rejected|suspended, reviewNote? }
-// Not approved → the switch goes off and their pending/active rides are cancelled.
-export const reviewRider = asyncHandler(async (req, res) => {
-  const profile = await RiderProfile.findById(req.params.id);
-  if (!profile) throw new ApiError(404, "Rider application not found");
-  if (profile.user.equals(req.user._id)) throw new ApiError(400, "You cannot review your own application");
-  const user = await User.findById(profile.user).select("_id");
-  if (!user) throw new ApiError(404, "The applicant's account no longer exists");
-
-  const { status, reviewNote } = req.body;
-  profile.status = status;
-  if (reviewNote !== undefined) profile.reviewNote = str(reviewNote);
-  profile.reviewedBy = req.user._id;
-  profile.reviewedAt = new Date();
-  if (status !== "approved") {
-    profile.isAvailable = false;
-    profile.availableUntil = undefined;
-  }
-  await profile.save();
-
-  if (status !== "approved") {
-    await cancelRidesForRider(user._id, "The rider is no longer available").catch((err) =>
-      console.error("Cancelling a rider's rides failed:", err.message)
-    );
-    await RiderProfile.updateOne({ _id: profile._id }, { $set: { activeRide: null } });
-    profile.activeRide = null;
-  }
-
-  await notifyRide(user._id, {
-    title: "Your rider application",
-    message:
-      `Your volunteer rider profile was ${RIDER_STATUS_TEXT[status]}.` +
-      (profile.reviewNote ? ` Note from the admin: ${profile.reviewNote}` : ""),
-    link: status === "approved" ? "/rider-portal" : "/riders/join",
-  });
-
-  await profile.populate("user", "name phone email");
-  res.json({ success: true, rider: toRiderOwn(profile, { withUser: true }) });
 });

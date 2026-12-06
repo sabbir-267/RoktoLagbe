@@ -14,7 +14,6 @@
     "test:trip": "node src/scripts/tripTests.js",
     "test:bankaccess": "node src/scripts/bankAccessTests.js",
     "test:donations": "node src/scripts/donationHistoryTests.js",
-    "test:riders": "node src/scripts/riderTests.js",
     "test:avatar": "node src/scripts/avatarTests.js",
     "test:2fa": "node src/scripts/twoFactorTests.js",
     "test:feed": "node src/scripts/feedTests.js",

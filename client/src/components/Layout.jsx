@@ -29,8 +29,6 @@ const TITLES = [
   [/^\/consultations\/[^/]+/, "titleConsultation"],
   [/^\/consultations/, "titleConsultations"],
   [/^\/doctor-portal/, "titleDoctorPortal"],
-  [/^\/riders\/join/, "titleRiderJoin"],
-  [/^\/rider-portal/, "titleRiderPortal"],
   [/^\/login/, "titleLogin"],
   [/^\/register/, "titleRegister"],
   [/^\/forgot-password|^\/reset-password/, "titleReset"],

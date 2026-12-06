@@ -2,12 +2,11 @@ import { Router } from "express";
 import { body, param, query } from "express-validator";
 import {
   getStats, listUsers, updateUser, listAllBanks, setBankApproval, listAllDonors, getDonorDonations,
-  listDoctorApplications, reviewDoctor, listRiderApplications, reviewRider,
+  listDoctorApplications, reviewDoctor,
 } from "../controllers/adminController.js";
 import { setVisibility } from "../controllers/consultationController.js";
 import { adminListPosts, adminSetHidden } from "../controllers/postController.js";
 import { DOCTOR_STATUSES } from "../models/DoctorProfile.js";
-import { RIDER_STATUSES } from "../models/RiderProfile.js";
 import { protect, authorize } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { BLOOD_GROUPS, normalizeBloodGroup } from "../utils/bloodGroup.js";
@@ -99,28 +98,6 @@ router.patch(
   ],
   validate,
   reviewDoctor
-);
-
-router.get(
-  "/riders",
-  [...pageRules, query("status").optional().isIn(RIDER_STATUSES).withMessage("Invalid status")],
-  validate,
-  listRiderApplications
-);
-
-router.patch(
-  "/riders/:id",
-  [
-    idRule,
-    body("status").isIn(["approved", "rejected", "suspended"]).withMessage("Status must be approved, rejected or suspended"),
-    body("reviewNote")
-      .optional({ values: "null" })
-      .isString().withMessage("Note must be text").bail()
-      .trim()
-      .isLength({ max: 300 }).withMessage("Note must be at most 300 characters"),
-  ],
-  validate,
-  reviewRider
 );
 
 router.patch(
