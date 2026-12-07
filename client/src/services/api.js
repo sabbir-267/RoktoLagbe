@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 export const TOKEN_KEY = "rokto_token";
 
 // Where the backend lives. Empty in development (Vite proxies /api to localhost:5000);
-// in production set VITE_API_URL to the API's address, e.g. https://rokto-lagbe-api.onrender.com
+// in production set VITE_API_URL to the API's address, e.g. https://api.roktolagbebd.com
 export const API_ORIGIN = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
 
 export const api = axios.create({
