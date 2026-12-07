@@ -31,6 +31,9 @@ export const notifyMatches = (id, body) =>
 
 export const getResponses = (id) => api.get(`/requests/${id}/responses`).then((r) => r.data);
 
+// The requester edits their open request; send only the fields that changed
+export const updateRequest = (id, changes) => api.patch(`/requests/${id}`, changes).then((r) => r.data);
+
 export const respondToRequest = (id, response) =>
   api.post(`/requests/${id}/respond`, { response }).then((r) => r.data);
 

@@ -95,6 +95,7 @@ const run = async () => {
   const district = `ZZReq${Date.now()}`; // unique, so other data never interferes
   const body = (extra = {}) => ({
     patientName: "Karim Uddin",
+    disease: "Thalassemia",
     bloodGroup: "A+",
     unitsNeeded: 2,
     hospital: "Enam Medical College",
@@ -128,7 +129,7 @@ const run = async () => {
     neededBy: new Date(Date.now() - HOUR).toISOString(),
   });
   const fields = (bad.data?.errors || []).map((e) => e.field);
-  const expectedFields = ["patientName", "bloodGroup", "unitsNeeded", "hospital", "district", "neededBy"];
+  const expectedFields = ["patientName", "disease", "bloodGroup", "unitsNeeded", "hospital", "district", "neededBy"];
   check("3    invalid body → 400", bad.status === 400, `status ${bad.status}`);
   check(
     "3    exactly one message per bad field",

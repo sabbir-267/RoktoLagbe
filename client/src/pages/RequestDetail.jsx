@@ -14,6 +14,8 @@ import { BellRing,
   HeartHandshake,
   CheckCircle2,
   XCircle,
+  Pencil,
+  Stethoscope,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import MessageButton from "../components/MessageButton";
@@ -23,6 +25,7 @@ import { toWhatsAppNumber } from "../utils/phone";
 import { parseError } from "../utils/errors";
 import DonorMatches from "../components/DonorMatches";
 import DonorDonationCard from "../components/DonorDonationCard";
+import EditRequestForm from "../components/EditRequestForm";
 import { useChatEvent } from "../context/MessagesContext";
 import DonorTripCard from "../components/trip/DonorTripCard";
 import RequesterTripsPanel from "../components/trip/RequesterTripsPanel";
@@ -67,6 +70,7 @@ export default function RequestDetail() {
   const [fulfilDonors, setFulfilDonors] = useState(null);
   // Bumped when a donor's donation changes, to refresh the ride/trip panels that list accepted donors
   const [panelKey, setPanelKey] = useState(0);
+  const [editing, setEditing] = useState(false);
   const bumpPanels = useCallback(() => setPanelKey((k) => k + 1), []);
 
   function toggleFulfil() {
@@ -155,6 +159,8 @@ export default function RequestDetail() {
   const active = isActive(r.status);
   const privileged = user && ["admin", "bank_staff"].includes(user.role);
   const canManage = r.isMine || privileged;
+  // Editable while open or in progress (the server enforces this too)
+  const canEdit = (r.isMine || user?.role === "admin") && active;
   const remaining = Math.max(r.unitsNeeded - r.fulfilledUnits, 0);
   const hospitalPoint = fromLngLat(r.coordinates);
 
@@ -218,7 +224,7 @@ export default function RequestDetail() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
+    <div className="mx-auto max-w-3xl px-4 py-10">
       <BackLink />
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -239,255 +245,295 @@ export default function RequestDetail() {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-3">
-        <div className="space-y-6 md:col-span-2">
-          {/* Details */}
-          <section className="rounded-2xl bg-white p-6 shadow-sm">
-            <h2 className="font-semibold text-brand-blue">{t("details")}</h2>
-            <ul className="mt-4 space-y-3">
-              {r.patientName && <InfoRow icon={User}>{t("patient", { name: r.patientName })}</InfoRow>}
-              <InfoRow icon={Hospital}>{r.hospital}</InfoRow>
-              <InfoRow icon={MapPin}>{dist(r.district)}</InfoRow>
-              <InfoRow icon={Clock}>
-                {t("neededByOn", { date: date(r.neededBy, DATE_TIME) })}
-                {active && <span className="text-gray-400"> · {timeLeftText(t, r.neededBy)}</span>}
-              </InfoRow>
-              <InfoRow icon={Droplets}>
-                {r.fulfilledUnits > 0
-                  ? t("received", { done: r.fulfilledUnits, total: r.unitsNeeded })
-                  : t("unitsNeeded", { count: r.unitsNeeded })}
-              </InfoRow>
-            </ul>
-            {r.notes && <p className="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">{r.notes}</p>}
-            <p className="mt-4 text-xs text-gray-400">
-              {t("posted", { date: date(r.createdAt, DATE_TIME) })}
-            </p>
-          </section>
-
-          {/* Requester tools */}
-          {canManage && (active || r.isMine) && (
-            <>
-              {active && (
-                <section className="rounded-2xl bg-white p-6 shadow-sm">
-                  <h2 className="font-semibold text-brand-blue">{t("manage")}</h2>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={toggleFulfil}
-                      className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700 disabled:opacity-60"
-                    >
-                      <CheckCircle2 size={16} />
-                      {t("markFulfilled")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={cancelRequest}
-                      className="flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
-                    >
-                      <XCircle size={16} />
-                      {t("cancelRequest")}
-                    </button>
-                    {privileged && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => changeStatus(r.status === "open" ? "in_progress" : "open")}
-                        className="rounded-lg border border-brand-blue/30 px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50 disabled:opacity-60"
-                      >
-                        {r.status === "open" ? t("markInProgress") : t("reopen")}
-                      </button>
-                    )}
-                  </div>
-
-                  {showFulfil && (
-                    <form onSubmit={submitFulfil} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-gray-50 p-4">
-                      {fulfilDonors?.length > 0 && (
-                        <fieldset className="w-full">
-                          <legend className="text-sm font-medium text-gray-700">{t("whoDonated")}</legend>
-                          <p className="text-xs text-gray-500">{t("whoDonatedHint")}</p>
-                          <div className="mt-2 flex flex-col gap-2">
-                            {fulfilDonors.map((d) => (
-                              <label key={d.donorId} className="flex items-center gap-2 text-sm text-gray-800">
-                                <input
-                                  type="checkbox"
-                                  checked={d.checked}
-                                  onChange={(e) =>
-                                    setFulfilDonors((list) =>
-                                      list.map((x) => (x.donorId === d.donorId ? { ...x, checked: e.target.checked } : x))
-                                    )
-                                  }
-                                  className="h-4 w-4 accent-green-600"
-                                />
-                                <span className="font-medium">{d.name}</span>
-                                <span className="text-gray-500">{d.bloodGroup}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </fieldset>
-                      )}
-                      <label className="block text-sm font-medium text-gray-700">
-                        {t("unitsReceived")}
-                        <input
-                          type="number"
-                          min={1}
-                          max={r.unitsNeeded}
-                          value={units}
-                          placeholder={String(r.unitsNeeded)}
-                          onChange={(e) => setUnits(e.target.value)}
-                          className="mt-1 block w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-200"
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:opacity-60"
-                      >
-                        {t("confirm")}
-                      </button>
-                    </form>
-                  )}
-                </section>
-              )}
-
-              {r.isMine && r.autoNotify && (
-                <p className="mt-6 flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
-                  <BellRing size={18} className="mt-0.5 shrink-0" />
-                  <span>
-                    {r.autoNotify.notified
-                      ? t(r.autoNotify.widened ? "autoAlertedWide" : "autoAlerted", { count: r.autoNotify.notified })
-                      : t("autoNone")}
-                    {r.autoNotify.emailed > 0 && ` ${t("autoEmailed", { count: r.autoNotify.emailed })}`}
-                  </span>
-                </p>
-              )}
-
-              {r.isMine && active && <RequesterRidesPanel key={`rides-${panelKey}`} requestId={r.id} />}
-
-              {r.isMine && active && <RequesterTripsPanel key={`trips-${panelKey}`} requestId={r.id} hospital={hospitalPoint} />}
-
-              <DonorMatches
-                requestId={r.id}
-                active={active}
-                onChanged={reload}
-                onDonorsChanged={bumpPanels}
-                canConfirm={r.isMine || user?.role === "admin"}
-              />
-            </>
-          )}
-
-          {/* A donor who said yes: confirm the donation (two-sided) or cancel it. Stays visible after the
-              request closes, so the donor can still confirm a donation the requester confirmed. */}
-          {user && !r.isMine && ["accepted", "cancelled"].includes(r.myResponse) && (
-            <DonorDonationCard request={r} active={active} onChanged={refreshQuiet} />
-          )}
-
-          {/* Donor response: only for donors who were notified about this request and haven't said yes */}
-          {user && !r.isMine && active && ["pending", "declined"].includes(r.myResponse) && (
-            <section className="rounded-2xl bg-white p-6 shadow-sm">
-              <h2 className="flex items-center gap-2 font-semibold text-brand-blue">
-                <HeartHandshake size={19} />
-                {t("canYouDonate")}
-              </h2>
-              {r.myResponse === "declined" ? (
-                <p className="mt-3 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-                  {t("youDeclined")}
-                </p>
-              ) : (
-                <>
-                  <p className="mt-1 text-sm text-gray-500">
-                    {t("matchedText")}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => respond("accepted")}
-                      className="rounded-lg bg-brand-red px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-red-dark disabled:opacity-60"
-                    >
-                      {t("yesDonate")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => respond("declined")}
-                      className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
-                    >
-                      {t("notThisTime")}
-                    </button>
-                  </div>
-                </>
-              )}
-            </section>
-          )}
-
-          {/* Book a Ride: Uber/Pathao to the hospital for a donor who said yes */}
-          {user && !r.isMine && active && r.myResponse === "accepted" && <DonorRideCard requestId={r.id} />}
-
-          {/* Live trip sharing for a donor who said yes */}
-          {user && !r.isMine && active && r.myResponse === "accepted" && (
-            <DonorTripCard requestId={r.id} hospital={hospitalPoint} />
-          )}
-        </div>
-
-        {/* Contact */}
-        <aside className="h-fit rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="font-semibold text-brand-blue">{t("contact")}</h2>
-          {!user ? (
-            <Link
-              to="/login"
-              state={{ from: location }}
-              className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-brand-blue/30 px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50"
-            >
-              <Lock size={16} />
-              {t("loginForContact")}
-            </Link>
-          ) : r.contactPhone ? (
-            <>
-              <p className="mt-4 text-sm font-medium text-gray-800">{r.contactPhone}</p>
-              {active ? (
-                <div className="mt-3 space-y-2">
-                  <a
-                    href={`tel:${r.contactPhone}`}
-                    className="flex items-center justify-center gap-2 rounded-lg bg-brand-red px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-red-dark"
-                  >
-                    <Phone size={16} />
-                    {t("callNow")}
-                  </a>
-                  <a
-                    href={`https://wa.me/${toWhatsAppNumber(r.contactPhone)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700"
-                  >
-                    <MessageCircle size={16} />
-                    WhatsApp
-                  </a>
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-gray-400">{t("closed")}</p>
-              )}
-            </>
-          ) : (
-            <p className="mt-4 text-sm text-gray-500">{t("noContact")}</p>
-          )}
-          {user && !r.isMine && (
-            <MessageButton
-              target={{ requestId: r.id }}
-              label={t("messageRequester")}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-brand-blue/30 px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50 disabled:opacity-60"
+      {/* One column, in the order things happen: details, contact, finding donors, getting there,
+          then confirming the donation (and, for the requester, closing the request). */}
+      <div className="mt-8 space-y-6">
+        {/* Details */}
+        <section className="rounded-2xl bg-white p-6 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold text-brand-blue">{editing ? t("editTitle") : t("details")}</h2>
+            {canEdit && !editing && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="flex items-center gap-1.5 rounded-lg border border-brand-blue/30 px-3 py-1.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50"
+              >
+                <Pencil size={14} />
+                {t("editRequest")}
+              </button>
+            )}
+          </div>
+          {editing && canEdit ? (
+            <EditRequestForm
+              request={r}
+              onCancel={() => setEditing(false)}
+              onSaved={(updated) => {
+                setResult((res) => ({ ...res, request: { ...res.request, ...normalizeRequest(updated), isMine: res.request.isMine } }));
+                setEditing(false);
+              }}
             />
+          ) : (
+            <>
+              <ul className="mt-4 space-y-3">
+                {r.patientName && <InfoRow icon={User}>{t("patient", { name: r.patientName })}</InfoRow>}
+              {r.disease && <InfoRow icon={Stethoscope}>{t("diseaseLine", { disease: r.disease })}</InfoRow>}
+                <InfoRow icon={Hospital}>{r.hospital}</InfoRow>
+                <InfoRow icon={MapPin}>{dist(r.district)}</InfoRow>
+                <InfoRow icon={Clock}>
+                  {t("neededByOn", { date: date(r.neededBy, DATE_TIME) })}
+                  {active && <span className="text-gray-400"> · {timeLeftText(t, r.neededBy)}</span>}
+                </InfoRow>
+                <InfoRow icon={Droplets}>
+                  {r.fulfilledUnits > 0
+                    ? t("received", { done: r.fulfilledUnits, total: r.unitsNeeded })
+                    : t("unitsNeeded", { count: r.unitsNeeded })}
+                </InfoRow>
+              </ul>
+              {r.notes && <p className="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">{r.notes}</p>}
+              <p className="mt-4 text-xs text-gray-400">
+                {t("posted", { date: date(r.createdAt, DATE_TIME) })}
+              </p>
+            </>
           )}
-          {!r.isMine && (
-            <Link
-              to={`/complaints?related=${encodeURIComponent(`/requests/${r.id}`)}&category=fake_request`}
-              className="mt-4 block text-center text-xs font-medium text-gray-400 transition hover:text-red-600"
-            >
-              {t("reportRequest")}
-            </Link>
-          )}
-        </aside>
+        </section>
+
+        {/* Contact: the requester's own number isn't shown back to them */}
+        {!r.isMine && (
+          <section className="rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="font-semibold text-brand-blue">{t("contact")}</h2>
+            {!user ? (
+              <Link
+                to="/login"
+                state={{ from: location }}
+                className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-brand-blue/30 px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50"
+              >
+                <Lock size={16} />
+                {t("loginForContact")}
+              </Link>
+            ) : r.contactPhone ? (
+              <>
+                <p className="mt-4 text-sm font-medium text-gray-800">{r.contactPhone}</p>
+                {active ? (
+                  <div className="mt-3 space-y-2">
+                    <a
+                      href={`tel:${r.contactPhone}`}
+                      className="flex items-center justify-center gap-2 rounded-lg bg-brand-red px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-red-dark"
+                    >
+                      <Phone size={16} />
+                      {t("callNow")}
+                    </a>
+                    <a
+                      href={`https://wa.me/${toWhatsAppNumber(r.contactPhone)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700"
+                    >
+                      <MessageCircle size={16} />
+                      WhatsApp
+                    </a>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-400">{t("closed")}</p>
+                )}
+              </>
+            ) : (
+              <p className="mt-4 text-sm text-gray-500">{t("noContact")}</p>
+            )}
+            {user && !r.isMine && (
+              <MessageButton
+                target={{ requestId: r.id }}
+                label={t("messageRequester")}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-brand-blue/30 px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50 disabled:opacity-60"
+              />
+            )}
+            {!r.isMine && (
+              <Link
+                to={`/complaints?related=${encodeURIComponent(`/requests/${r.id}`)}&category=fake_request`}
+                className="mt-4 block text-center text-xs font-medium text-gray-400 transition hover:text-red-600"
+              >
+                {t("reportRequest")}
+              </Link>
+            )}
+          </section>
+        )}
+
+        {/* Requester: 1. find donors */}
+        {canManage && r.isMine && r.autoNotify && (
+          <p className="mt-6 flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
+            <BellRing size={18} className="mt-0.5 shrink-0" />
+            <span>
+              {r.autoNotify.notified
+                ? t(r.autoNotify.widened ? "autoAlertedWide" : "autoAlerted", { count: r.autoNotify.notified })
+                : t("autoNone")}
+              {r.autoNotify.emailed > 0 && ` ${t("autoEmailed", { count: r.autoNotify.emailed })}`}
+            </span>
+          </p>
+        )}
+
+        {canManage && (active || r.isMine) && (
+          <DonorMatches
+            part="find"
+            requestId={r.id}
+            active={active}
+            refreshKey={panelKey}
+            onChanged={reload}
+            onDonorsChanged={bumpPanels}
+          />
+        )}
+
+        {/* Donor response: only for donors who were notified about this request and haven't said yes */}
+        {user && !r.isMine && active && ["pending", "declined"].includes(r.myResponse) && (
+          <section className="rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="flex items-center gap-2 font-semibold text-brand-blue">
+              <HeartHandshake size={19} />
+              {t("canYouDonate")}
+            </h2>
+            {r.myResponse === "declined" ? (
+              <p className="mt-3 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
+                {t("youDeclined")}
+              </p>
+            ) : (
+              <>
+                <p className="mt-1 text-sm text-gray-500">
+                  {t("matchedText")}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => respond("accepted")}
+                    className="rounded-lg bg-brand-red px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-red-dark disabled:opacity-60"
+                  >
+                    {t("yesDonate")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => respond("declined")}
+                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
+                  >
+                    {t("notThisTime")}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {/* Requester: 2. rides and 3. donors on the way */}
+        {r.isMine && active && <RequesterRidesPanel key={`rides-${panelKey}`} requestId={r.id} />}
+        {r.isMine && active && <RequesterTripsPanel key={`trips-${panelKey}`} requestId={r.id} hospital={hospitalPoint} />}
+
+        {/* Book a Ride: Uber/Pathao to the hospital for a donor who said yes */}
+        {user && !r.isMine && active && r.myResponse === "accepted" && <DonorRideCard requestId={r.id} />}
+
+        {/* Live trip sharing for a donor who said yes */}
+        {user && !r.isMine && active && r.myResponse === "accepted" && (
+          <DonorTripCard requestId={r.id} hospital={hospitalPoint} />
+        )}
+        {/* Requester: 4. confirm each donor's donation */}
+        {canManage && (active || r.isMine) && (
+          <DonorMatches
+            part="donors"
+            requestId={r.id}
+            active={active}
+            refreshKey={panelKey}
+            onDonorsChanged={bumpPanels}
+            canConfirm={r.isMine || user?.role === "admin"}
+          />
+        )}
+
+        {/* A donor who said yes: confirm the donation (two-sided) or cancel it. Stays visible after the
+            request closes, so the donor can still confirm a donation the requester confirmed. */}
+        {user && !r.isMine && ["accepted", "cancelled"].includes(r.myResponse) && (
+          <DonorDonationCard request={r} active={active} onChanged={refreshQuiet} />
+        )}
+
+        {/* Requester: 5. close the request */}
+        {canManage && active && (
+          <section className="rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="font-semibold text-brand-blue">{t("manage")}</h2>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={toggleFulfil}
+                className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700 disabled:opacity-60"
+              >
+                <CheckCircle2 size={16} />
+                {t("markFulfilled")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={cancelRequest}
+                className="flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
+              >
+                <XCircle size={16} />
+                {t("cancelRequest")}
+              </button>
+              {privileged && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => changeStatus(r.status === "open" ? "in_progress" : "open")}
+                  className="rounded-lg border border-brand-blue/30 px-4 py-2.5 text-sm font-semibold text-brand-blue transition hover:bg-blue-50 disabled:opacity-60"
+                >
+                  {r.status === "open" ? t("markInProgress") : t("reopen")}
+                </button>
+              )}
+            </div>
+
+            {showFulfil && (
+              <form onSubmit={submitFulfil} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-gray-50 p-4">
+                {fulfilDonors?.length > 0 && (
+                  <fieldset className="w-full">
+                    <legend className="text-sm font-medium text-gray-700">{t("whoDonated")}</legend>
+                    <p className="text-xs text-gray-500">{t("whoDonatedHint")}</p>
+                    <div className="mt-2 flex flex-col gap-2">
+                      {fulfilDonors.map((d) => (
+                        <label key={d.donorId} className="flex items-center gap-2 text-sm text-gray-800">
+                          <input
+                            type="checkbox"
+                            checked={d.checked}
+                            onChange={(e) =>
+                              setFulfilDonors((list) =>
+                                list.map((x) => (x.donorId === d.donorId ? { ...x, checked: e.target.checked } : x))
+                              )
+                            }
+                            className="h-4 w-4 accent-green-600"
+                          />
+                          <span className="font-medium">{d.name}</span>
+                          <span className="text-gray-500">{d.bloodGroup}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                <label className="block text-sm font-medium text-gray-700">
+                  {t("unitsReceived")}
+                  <input
+                    type="number"
+                    min={1}
+                    max={r.unitsNeeded}
+                    value={units}
+                    placeholder={String(r.unitsNeeded)}
+                    onChange={(e) => setUnits(e.target.value)}
+                    className="mt-1 block w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-200"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:opacity-60"
+                >
+                  {t("confirm")}
+                </button>
+              </form>
+            )}
+          </section>
+        )}
+
       </div>
     </div>
   );

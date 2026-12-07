@@ -32,6 +32,7 @@ t("a complete, valid answer is cleaned and passed through", () => {
     isBloodRequest: true,
     language: "bangla",
     patientName: "  Karim   Uddin ",
+    disease: "  Thalassemia ",
     bloodGroup: "A+",
     component: "red_cells",
     unitsNeeded: 2,
@@ -45,6 +46,7 @@ t("a complete, valid answer is cleaned and passed through", () => {
   assert.equal(r.isBloodRequest, true);
   assert.equal(r.language, "bangla");
   assert.equal(r.fields.patientName, "Karim Uddin");
+  assert.equal(r.fields.disease, "Thalassemia");
   assert.equal(r.fields.component, "red_cells");
   assert.equal(r.fields.neededBy, "2026-11-18T03:00:00.000Z");
   assert.equal(r.fields.contactPhone, "01712345678");

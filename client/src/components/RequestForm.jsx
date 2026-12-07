@@ -16,6 +16,7 @@ import LocationPicker from "./map/LocationPicker";
 
 const EMPTY = {
   patientName: "",
+  disease: "",
   bloodGroup: "",
   component: "whole_blood",
   unitsNeeded: "1",
@@ -27,7 +28,7 @@ const EMPTY = {
 };
 
 // Field names the parser can report as missing; shown as t(`field_${name}`)
-const FIELD_NAMES = ["patientName", "bloodGroup", "unitsNeeded", "hospital", "district", "neededBy"];
+const FIELD_NAMES = ["patientName", "disease", "bloodGroup", "unitsNeeded", "hospital", "district", "neededBy"];
 
 function validate(f, t) {
   const e = {};
@@ -38,6 +39,8 @@ function validate(f, t) {
   const { min, max } = neededByLimits();
 
   if (name.length < 2 || name.length > 80) e.patientName = t("errName");
+  const disease = f.disease.trim();
+  if (disease.length < 2 || disease.length > 120) e.disease = t("errDisease");
   if (!f.bloodGroup) e.bloodGroup = t("errGroup");
   if (!Number.isInteger(units) || units < 1 || units > 20) e.unitsNeeded = t("errUnits");
   if (hospital.length < 2 || hospital.length > 120) e.hospital = t("errHospital");
@@ -90,7 +93,7 @@ export default function RequestForm({ defaultPhone, onCreated }) {
       }
       const f = data.fields || {};
       const patch = {};
-      for (const k of ["patientName", "bloodGroup", "component", "hospital", "district", "contactPhone", "notes"]) {
+      for (const k of ["patientName", "disease", "bloodGroup", "component", "hospital", "district", "contactPhone", "notes"]) {
         if (f[k]) patch[k] = f[k];
       }
       if (f.unitsNeeded) patch.unitsNeeded = String(f.unitsNeeded);
@@ -125,6 +128,7 @@ export default function RequestForm({ defaultPhone, onCreated }) {
 
     const payload = {
       patientName: form.patientName.trim(),
+      disease: form.disease.trim(),
       bloodGroup: form.bloodGroup,
       component: form.component,
       unitsNeeded: Number(form.unitsNeeded),
@@ -268,6 +272,16 @@ export default function RequestForm({ defaultPhone, onCreated }) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField label={t("patientName")} name="patientName" value={form.patientName} onChange={onChange} error={errors.patientName} />
+          <FormField
+            label={t("disease")}
+            name="disease"
+            value={form.disease}
+            onChange={onChange}
+            error={errors.disease}
+            maxLength={120}
+            placeholder={t("diseasePlaceholder")}
+            hint={t("diseaseHint")}
+          />
           <FormField
             label={t("unitsBags")}
             name="unitsNeeded"

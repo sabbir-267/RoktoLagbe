@@ -86,6 +86,9 @@ const fields = (isCreate) => {
     opt(body("patientName"))
       .isString().withMessage("Patient name is required").bail()
       .trim().isLength({ min: 2, max: 80 }).withMessage("Patient name must be 2-80 characters"),
+    opt(body("disease"))
+      .isString().withMessage("Patient's disease is required").bail()
+      .trim().isLength({ min: 2, max: 120 }).withMessage("Patient's disease must be 2-120 characters"),
     opt(body("unitsNeeded"))
       .isInt({ min: 1, max: 20 }).withMessage("Units must be a whole number between 1 and 20"),
     opt(body("hospital"))
@@ -119,6 +122,7 @@ const listRules = [
 
 const mineRules = [
   query("status").optional().isIn(["open", "in_progress", "fulfilled", "cancelled", "expired"]),
+  query("role").optional().isIn(["requested", "accepted"]).withMessage("role must be requested or accepted"),
   query("page").optional().isInt({ min: 1 }),
   query("limit").optional().isInt({ min: 1, max: 50 }),
 ];

@@ -32,6 +32,7 @@ const TOOL = {
       isBloodRequest: { type: "boolean", description: "true only if the message is asking for blood or blood components" },
       language: { type: "string", enum: ["bangla", "english", "banglish", "other"] },
       patientName: { type: "string", description: "The patient's name, not the sender's" },
+      disease: { type: "string", description: "The patient's disease, condition or reason for needing blood, as written" },
       bloodGroup: { type: "string", enum: BLOOD_GROUPS },
       component: { type: "string", enum: COMPONENTS },
       unitsNeeded: { type: "integer", minimum: 1, maximum: 20, description: "Bags / units" },
@@ -61,6 +62,7 @@ Rules:
 - component: whole_blood for plain "blood" / রক্ত, red_cells for packed cells or RBC, platelets for platelets / প্লাটিলেট, plasma for FFP / প্লাজমা. Omit if unspecified.
 - district: ONE English name exactly from this list, only if the message clearly names the place: ${DISTRICTS.join(", ")}.
 - hospital: the hospital or clinic name as written; Bangla is fine.
+- disease: the patient's disease, condition or reason for the blood (e.g. thalassemia, dengue, cancer, surgery, caesarean delivery, accident), as written. Omit if not stated.
 - patientName: the patient, not the person writing. "my father Karim Uddin" means Karim Uddin. If only a relation is given ("my father"), omit it.
 - neededBy: ISO 8601 with a +06:00 offset. The current time is ${dhakaNow(now)} (Asia/Dhaka, UTC+06:00). Resolve words like today, tonight, tomorrow, আগামীকাল, আজ from it. When only a part of the day is given use: morning 09:00, noon 12:00, afternoon 15:00, evening 18:00, night 20:00, and add an assumption. For "now", ASAP, immediately or এখনই, use two hours from now and add an assumption. If no timing is mentioned at all, omit neededBy.
 - contactPhone: a Bangladeshi mobile number written with Latin digits.

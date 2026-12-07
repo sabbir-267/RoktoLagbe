@@ -51,6 +51,8 @@ const toRequestDto = (r, viewer) => {
     notes: viewer ? r.notes : undefined,
     contactPhone: viewer ? r.contactPhone : undefined,
     patientName: owner || isPrivileged(viewer) ? r.patientName : undefined,
+    // Helps donors understand the need; shown to signed-in users, like the notes
+    disease: viewer ? r.disease : undefined,
     isMine: owner || undefined,
     // Only the requester sees how many donors were alerted automatically
     autoNotify:
@@ -59,6 +61,34 @@ const toRequestDto = (r, viewer) => {
         : undefined,
   };
 };
+
+// A donor's own part in a request: their answer and, once they said yes, where the two-sided
+// donation confirmation stands. Shown only to that donor.
+const COMMITTED = ["accepted", "cancelled"];
+const donorView = (entry) => {
+  if (!entry) return {};
+  const view = { myResponse: entry.response };
+  if (COMMITTED.includes(entry.response)) {
+    view.myDonation = {
+      requesterConfirmed: !!entry.requesterConfirmedAt,
+      donorConfirmed: !!entry.donorConfirmedAt,
+      recorded: !!entry.donation,
+      donatedAt: entry.donatedAt || null,
+      cancelledBy: entry.cancelledBy || null,
+      cancelReason: entry.cancelReason || null,
+    };
+  }
+  return view;
+};
+const entryOf = (r, donorId) => donorId && r.matchedDonors.find((m) => String(m.donor) === String(donorId));
+const viewerDonorId = async (user) =>
+  user ? (await DonorProfile.findOne({ user: user._id }).select("_id").lean())?._id : undefined;
+
+// Request card DTO plus the viewer's donor part (so lists can label "You accepted")
+const toListDto = (r, viewer, donorId) => ({
+  ...toRequestDto(r, viewer),
+  ...(isOwnerOf(r, viewer) ? {} : donorView(entryOf(r, donorId))),
+});
 
 const pageParams = (req, defLimit = 12) => ({
   page: Math.max(parseInt(req.query.page, 10) || 1, 1),
@@ -86,6 +116,7 @@ export const createRequest = asyncHandler(async (req, res) => {
   const doc = new BloodRequest({
     requester: req.user._id,
     patientName: b.patientName,
+    disease: b.disease,
     bloodGroup: normalizeBloodGroup(b.bloodGroup),
     component: b.component || "whole_blood",
     unitsNeeded: Number(b.unitsNeeded),
@@ -115,7 +146,8 @@ export const createRequest = asyncHandler(async (req, res) => {
 
 export const listRequests = asyncHandler(async (req, res) => {
   const { page, limit } = pageParams(req);
-  const status = str(req.query.status) || "open";
+  // Requests stay listed while in progress: more donors may still be needed
+  const status = str(req.query.status) ? req.query.status : { $in: ACTIVE };
 
   const filter = { status, neededBy: { $gt: new Date(Date.now() - REQUEST_GRACE_MS) } };
   if (str(req.query.bloodGroup)) filter.bloodGroup = normalizeBloodGroup(req.query.bloodGroup);
@@ -127,17 +159,27 @@ export const listRequests = asyncHandler(async (req, res) => {
     BloodRequest.find(filter).sort({ neededBy: 1 }).skip((page - 1) * limit).limit(limit),
     BloodRequest.countDocuments(filter),
   ]);
+  const donorId = await viewerDonorId(req.user);
 
   res.json({
     success: true, page, limit, total,
     pages: Math.ceil(total / limit),
-    requests: rows.map((r) => toRequestDto(r, req.user)),
+    requests: rows.map((r) => toListDto(r, req.user, donorId)),
   });
 });
 
+// "My requests": requests the user posted and requests they said yes to as a donor.
+// ?role=requested | accepted narrows it to one kind.
 export const listMine = asyncHandler(async (req, res) => {
   const { page, limit } = pageParams(req, 20);
-  const filter = { requester: req.user._id };
+  const role = str(req.query.role);
+  const donorId = await viewerDonorId(req.user);
+  const posted = { requester: req.user._id };
+  const accepted = donorId && { matchedDonors: { $elemMatch: { donor: donorId, response: { $in: COMMITTED } } } };
+  const parts = role === "requested" ? [posted] : role === "accepted" ? (accepted ? [accepted] : []) : [posted, accepted].filter(Boolean);
+  if (!parts.length) return res.json({ success: true, page, limit, total: 0, pages: 0, requests: [] });
+
+  const filter = parts.length === 1 ? { ...parts[0] } : { $or: parts };
   if (str(req.query.status)) filter.status = req.query.status;
 
   const [rows, total] = await Promise.all([
@@ -148,7 +190,7 @@ export const listMine = asyncHandler(async (req, res) => {
   res.json({
     success: true, page, limit, total,
     pages: Math.ceil(total / limit),
-    requests: rows.map((r) => toRequestDto(r, req.user)),
+    requests: rows.map((r) => toListDto(r, req.user, donorId)),
   });
 });
 
@@ -157,34 +199,16 @@ export const getRequest = asyncHandler(async (req, res) => {
   if (!r) throw new ApiError(404, "Request not found");
 
   // A donor notified about this request (their own entry), if the viewer is one
-  let entry;
-  if (req.user && !isOwnerOf(r, req.user)) {
-    const donor = await DonorProfile.findOne({ user: req.user._id }).select("_id");
-    entry = donor && r.matchedDonors.find((m) => String(m.donor) === String(donor._id));
-  }
+  const entry = req.user && !isOwnerOf(r, req.user) ? entryOf(r, await viewerDonorId(req.user)) : undefined;
   // A donor who said yes can still open the request after it closes, to confirm their donation
-  const committed = entry && (entry.response === "accepted" || entry.response === "cancelled");
+  const committed = entry && COMMITTED.includes(entry.response);
   const visible = ACTIVE.includes(r.status) || isOwnerOf(r, req.user) || isPrivileged(req.user) || committed;
   if (!visible) throw new ApiError(404, "Request not found");
 
-  const dto = toRequestDto(r, req.user);
-
-  // Tell a notified donor their own answer ("pending" | "accepted" | "declined" | "cancelled")
+  // A notified donor also gets their own answer ("pending" | "accepted" | "declined" | "cancelled")
   // and, once they said yes, where the two-sided donation confirmation stands.
   // Both are absent for everyone else, so the page knows not to show the donor's buttons.
-  if (entry) {
-    dto.myResponse = entry.response;
-    if (committed) {
-      dto.myDonation = {
-        requesterConfirmed: !!entry.requesterConfirmedAt,
-        donorConfirmed: !!entry.donorConfirmedAt,
-        recorded: !!entry.donation,
-        donatedAt: entry.donatedAt || null,
-        cancelledBy: entry.cancelledBy || null,
-        cancelReason: entry.cancelReason || null,
-      };
-    }
-  }
+  const dto = { ...toRequestDto(r, req.user), ...donorView(entry) };
 
   res.json({ success: true, request: dto });
 });
@@ -196,15 +220,10 @@ export const updateRequest = asyncHandler(async (req, res) => {
     throw new ApiError(403, "You can only change your own requests");
   }
   const b = req.body; // bloodGroup is deliberately not editable
-  // The hospital pin may still be set or fixed while donors are responding (in_progress),
-  // because the live trip map needs it; every other field is editable only while open.
-  const onlyLocation = Object.keys(b).every((k) => k === "latitude" || k === "longitude");
-  const editable = r.status === "open" || (onlyLocation && r.status === "in_progress");
-  if (!editable) {
-    throw new ApiError(409, onlyLocation ? "This request is closed" : "Only open requests can be edited");
-  }
+  // Editable while open or in progress (a donor said yes); closed requests are final
+  if (!ACTIVE.includes(r.status)) throw new ApiError(409, "Only open or in-progress requests can be edited");
 
-  for (const k of ["patientName", "hospital", "district", "notes"]) {
+  for (const k of ["patientName", "disease", "hospital", "district", "notes"]) {
     if (b[k] !== undefined) r[k] = b[k];
   }
   if (b.contactPhone) r.contactPhone = normalizePhone(b.contactPhone);
@@ -221,9 +240,35 @@ export const updateRequest = asyncHandler(async (req, res) => {
   const coords = readCoords(b);
   if (coords) r.location = coords;
 
+  // Donors who said yes need to know if where or when changed
+  const changed = ["hospital", "district", "neededBy"].filter((k) => r.isModified(k));
   await r.save();
+  if (changed.length) await notifyAcceptedOfEdit(r, changed);
   res.json({ success: true, request: toRequestDto(r, req.user) });
 });
+
+const notifyAcceptedOfEdit = async (r, changed) => {
+  try {
+    const ids = r.matchedDonors.filter((m) => m.response === "accepted" && !m.donation).map((m) => m.donor);
+    if (!ids.length) return;
+    const profiles = await DonorProfile.find({ _id: { $in: ids } }).select("user").lean();
+    const when = r.neededBy.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    const what = changed.map((k) => (k === "neededBy" ? "time" : k)).join(" and ");
+    for (const p of profiles) {
+      const n = await Notification.create({
+        user: p.user,
+        type: "request_update",
+        title: "A request you accepted was updated",
+        message: `The requester changed the ${what} of the ${r.bloodGroup} request. Now: ${r.hospital}, ${r.district}, needed by ${when}.`,
+        relatedRequest: r._id,
+      });
+      emitToUser(p.user, "notification:new", { type: "request_update", relatedRequest: r._id, notificationId: n._id });
+      emitToUser(p.user, "donation:update", { requestId: r._id, donorId: p._id });
+    }
+  } catch (err) {
+    console.error("Notifying donors of a request edit failed:", err.message);
+  }
+};
 
 export const setStatus = asyncHandler(async (req, res) => {
   const { status } = req.body;

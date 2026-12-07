@@ -60,13 +60,14 @@ t("Banglish: AB negative, platelets, kal sokal", () => {
   assert.equal(dhaka(r.fields.neededBy), "2026-11-18 09:00");
 });
 
-t("'O+ve', word numbers, patient label, condition note", () => {
+t("'O+ve', word numbers, patient label, condition as the disease", () => {
   const r = run("Patient name: Karim Uddin. O+ve blood two bags needed for thalassemia at Rangpur Medical. 01556677889");
   assert.equal(r.fields.bloodGroup, "O+");
   assert.equal(r.fields.unitsNeeded, 2);
   assert.equal(r.fields.patientName, "Karim Uddin");
   assert.equal(r.fields.district, "Rangpur");
-  assert.match(r.fields.notes, /thalassemia/i);
+  assert.equal(r.fields.disease, "Thalassemia");
+  assert.equal(r.fields.notes, undefined); // not repeated in the notes
 });
 
 t("Bangla patient name stops at punctuation", () => {
@@ -115,7 +116,15 @@ t("email-like and words with hyphens are not blood groups", () => {
 
 t("missing fields are reported for the form", () => {
   const r = run("O+ blood lagbe");
-  assert.deepEqual(r.missing.sort(), ["district", "hospital", "neededBy", "patientName", "unitsNeeded"]);
+  assert.deepEqual(r.missing.sort(), ["disease", "district", "hospital", "neededBy", "patientName", "unitsNeeded"]);
+});
+
+t("the patient's disease is recognised in English, Bangla and Banglish", () => {
+  assert.equal(run("Thalassemia patient er jonno B+ blood lagbe").fields.disease, "Thalassemia");
+  assert.equal(run("ডেঙ্গু রোগীর জন্য ২ ব্যাগ এ+ রক্ত লাগবে").fields.disease, "Dengue");
+  assert.equal(run("Urgent O- blood needed for caesarean at Square Hospital").fields.disease, "Caesarean delivery");
+  assert.equal(run("Need AB+ blood for heart surgery").fields.disease, "Heart surgery");
+  assert.equal(run("O+ blood lagbe").fields.disease, undefined);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

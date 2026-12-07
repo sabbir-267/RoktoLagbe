@@ -312,8 +312,27 @@ const CONDITIONS = [
   "anemia|anaemia|রক্তশূন্যতা",
 ].map((p) => rx(word(p), "iu"));
 
-const findNotes = (text) => {
-  const found = CONDITIONS.map((re) => text.match(re)?.[0]).filter(Boolean);
+// Common reasons for needing blood, in English, Bangla and Banglish -> a readable English name
+const DISEASES = [
+  ["Thalassemia", /thal+a?s+(?:a|e)?mi?a|থ্যালাসেমিয়া|থেলাসেমিয়া/iu],
+  ["Dengue", /dengue|deng[ui]|ডেঙ্গু|ডেংগু/iu],
+  ["Leukemia", /leuk(?:a)?emia|blood cancer|লিউকেমিয়া|ব্লাড ক্যান্সার/iu],
+  ["Cancer", /cancer|tumou?r|ক্যান্সার|ক্যানসার|টিউমার/iu],
+  ["Kidney disease / dialysis", /dialysis|kidney|ডায়ালাইসিস|কিডনি/iu],
+  ["Caesarean delivery", /c[- ]?section|caesarean|cesarean|siz[ae]r|সিজার|সিজারিয়ান/iu],
+  ["Delivery", /delivery|pregnan|প্রসব|ডেলিভারি|গর্ভবতী/iu],
+  ["Accident", /accident|injur|দুর্ঘটনা|এক্সিডেন্ট|এক্সিডেন্ট/iu],
+  ["Anaemia", /an(?:a)?emia|রক্তস্বল্পতা|রক্তশূন্যতা/iu],
+  ["Heart surgery", /heart (?:surgery|operation)|bypass|open heart|হার্ট(?:ের)? (?:অপারেশন|সার্জারি)|বাইপাস/iu],
+  ["Surgery", /surgery|operation|অপারেশন|সার্জারি|অপারেশান/iu],
+];
+
+const findDisease = (text) => DISEASES.find(([, re]) => re.test(text))?.[0];
+
+// Conditions already captured as the disease aren't repeated in the notes
+const findNotes = (text, disease) => {
+  const diseaseRe = disease && DISEASES.find(([name]) => name === disease)?.[1];
+  const found = CONDITIONS.map((re) => text.match(re)?.[0]).filter((m) => m && !(diseaseRe && diseaseRe.test(m)));
   return found.length ? `Mentioned: ${[...new Set(found)].join(", ")}` : undefined;
 };
 
@@ -370,7 +389,10 @@ export const extractRaw = (input, { now = Date.now() } = {}) => {
   const patientName = findPatientName(text);
   if (patientName) raw.patientName = patientName;
 
-  const notes = findNotes(text);
+  const disease = findDisease(text);
+  if (disease) raw.disease = disease;
+
+  const notes = findNotes(text, disease);
   if (notes) raw.notes = notes;
 
   return raw;

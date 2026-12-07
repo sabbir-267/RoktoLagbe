@@ -138,10 +138,16 @@ function DonationConfirm({ requestId, donor, onDone }) {
   );
 }
 
-// Shown to the requester (and bank staff / admins) of an active request
+// Shown to the requester (and bank staff / admins) of a request.
+// part: "find" = matching donors, counts and the notify button (first step);
+//       "donors" = donors who said yes, with donation confirmation and cancelled ones (last step);
+//       omitted = both in one card.
+// refreshKey: change it to reload (the page bumps it so both parts stay in step).
 // onDonorsChanged: called when a donor's donation changed (confirmed, cancelled...), so the page
-// can refresh panels that list accepted donors (rides, trips)
-export default function DonorMatches({ requestId, active, onChanged, onDonorsChanged, canConfirm = false }) {
+// can refresh the other part and the panels that list accepted donors (rides, trips)
+export default function DonorMatches({ requestId, active, part, refreshKey = 0, onChanged, onDonorsChanged, canConfirm = false }) {
+  const showFind = part !== "donors";
+  const showDonors = part !== "find";
   const { t, n: num, dist } = useT(requests);
   const [includeOther, setIncludeOther] = useState(false);
   const [version, setVersion] = useState(0);
@@ -149,14 +155,14 @@ export default function DonorMatches({ requestId, active, onChanged, onDonorsCha
   const [result, setResult] = useState({ key: null, matches: [], groups: [], note: "", responses: null, error: null });
 
   // A result counts only if it belongs to the current search, so "loading" is worked out here
-  const loadKey = `${requestId}|${active}|${includeOther}|${version}`;
+  const loadKey = `${requestId}|${active}|${includeOther}|${version}|${refreshKey}`;
   const status = result.key !== loadKey ? "loading" : result.error ? "error" : "ready";
 
   useEffect(() => {
     let cancelled = false;
 
     Promise.all([
-      active ? getMatches(requestId, { limit: 10, includeOtherDistricts: includeOther }) : null,
+      active && showFind ? getMatches(requestId, { limit: 10, includeOtherDistricts: includeOther }) : null,
       getResponses(requestId),
     ])
       .then(([m, r]) => {
@@ -178,19 +184,19 @@ export default function DonorMatches({ requestId, active, onChanged, onDonorsCha
     return () => {
       cancelled = true;
     };
-  }, [requestId, active, includeOther, loadKey]);
+  }, [requestId, active, includeOther, loadKey, showFind]);
 
   // The donor confirmed or cancelled on their side: refresh the list live
   useChatEvent(
     "donation:update",
     useCallback(
       (msg) => {
-        if (msg && String(msg.requestId) === String(requestId)) {
+        if (msg && String(msg.requestId) === String(requestId) && showDonors) {
           setVersion((v) => v + 1);
           onDonorsChanged?.();
         }
       },
-      [requestId, onDonorsChanged]
+      [requestId, onDonorsChanged, showDonors]
     )
   );
 
@@ -209,6 +215,7 @@ export default function DonorMatches({ requestId, active, onChanged, onDonorsCha
         toast(t("noNew"));
       }
       setVersion((v) => v + 1);
+      onDonorsChanged?.();
       onChanged?.();
     } catch (err) {
       toast.error(parseError(err).message);
@@ -221,6 +228,87 @@ export default function DonorMatches({ requestId, active, onChanged, onDonorsCha
   const counts = responses?.counts;
   const accepted = responses?.accepted || [];
   const cancelled = responses?.cancelled || [];
+
+  const donorLists = (
+    <>
+    {accepted.length > 0 && (
+      <div className="mt-5">
+        {!part && (
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-green-700">
+            <CheckCircle2 size={17} />
+            {t("saidYes")}
+          </h3>
+        )}
+        {canConfirm && <p className="mt-1 text-sm text-gray-500">{t("confirmDonationHint")}</p>}
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          {accepted.map((d) => (
+            <div key={d.donorId} className="rounded-xl border border-green-200 bg-green-50/50 p-4">
+              <p className="flex items-center gap-2 font-semibold text-gray-900">
+                <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
+                {d.name}
+                {d.isVerified && <BadgeCheck size={16} className="text-brand-blue" aria-label={t("verifiedDonor")} />}
+              </p>
+              <p className="text-sm text-gray-500">
+                {d.bloodGroup} · {[d.upazila, dist(d.district)].filter(Boolean).join(", ")}
+              </p>
+              {d.phone && <p className="mt-1 text-sm font-medium text-gray-700">{d.phone}</p>}
+              {d.phone && <ContactButtons phone={d.phone} />}
+              {canConfirm && (
+                <DonationConfirm
+                  requestId={requestId}
+                  donor={d}
+                  onDone={() => {
+                    setVersion((v) => v + 1);
+                    onDonorsChanged?.();
+                  }}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
+
+    {cancelled.length > 0 && (
+      <div className="mt-5">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-500">
+          <XCircle size={17} />
+          {t("cancelledDonors")}
+        </h3>
+        <ul className="mt-2 space-y-2">
+          {cancelled.map((d) => (
+            <li key={d.donorId} className="flex items-start gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm">
+              <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
+              <div className="min-w-0">
+                <p className="font-semibold text-gray-700">
+                  {d.name} <span className="font-normal text-gray-500">· {d.bloodGroup}</span>
+                </p>
+                <p className="text-gray-500">
+                  {t(d.cancelledBy === "donor" ? "cancelledByDonor" : "cancelledByRequester")}
+                  {d.cancelReason && ` · ${t("reasonText", { reason: d.cancelReason })}`}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+    </>
+  );
+
+  // Last step: donors who said yes (confirm or cancel each donation). Hidden until someone says yes.
+  if (part === "donors") {
+    if (status !== "ready" || (accepted.length === 0 && cancelled.length === 0)) return null;
+    return (
+      <section className="rounded-2xl bg-white p-6 shadow-sm">
+        <h2 className="flex items-center gap-2 font-semibold text-brand-blue">
+          <HeartHandshake size={19} />
+          {t("saidYes")}
+        </h2>
+        {donorLists}
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-2xl bg-white p-6 shadow-sm">
@@ -278,66 +366,7 @@ export default function DonorMatches({ requestId, active, onChanged, onDonorsCha
             </div>
           )}
 
-          {accepted.length > 0 && (
-            <div className="mt-5">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-green-700">
-                <CheckCircle2 size={17} />
-                {t("saidYes")}
-              </h3>
-              {canConfirm && <p className="mt-1 text-sm text-gray-500">{t("confirmDonationHint")}</p>}
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                {accepted.map((d) => (
-                  <div key={d.donorId} className="rounded-xl border border-green-200 bg-green-50/50 p-4">
-                    <p className="flex items-center gap-2 font-semibold text-gray-900">
-                      <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
-                      {d.name}
-                      {d.isVerified && <BadgeCheck size={16} className="text-brand-blue" aria-label={t("verifiedDonor")} />}
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      {d.bloodGroup} · {[d.upazila, dist(d.district)].filter(Boolean).join(", ")}
-                    </p>
-                    {d.phone && <p className="mt-1 text-sm font-medium text-gray-700">{d.phone}</p>}
-                    {d.phone && <ContactButtons phone={d.phone} />}
-                    {canConfirm && (
-                      <DonationConfirm
-                        requestId={requestId}
-                        donor={d}
-                        onDone={(action) => {
-                          setVersion((v) => v + 1);
-                          if (action === "cancel") onDonorsChanged?.();
-                        }}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {cancelled.length > 0 && (
-            <div className="mt-5">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-500">
-                <XCircle size={17} />
-                {t("cancelledDonors")}
-              </h3>
-              <ul className="mt-2 space-y-2">
-                {cancelled.map((d) => (
-                  <li key={d.donorId} className="flex items-start gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm">
-                    <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
-                    <div className="min-w-0">
-                      <p className="font-semibold text-gray-700">
-                        {d.name} <span className="font-normal text-gray-500">· {d.bloodGroup}</span>
-                      </p>
-                      <p className="text-gray-500">
-                        {t(d.cancelledBy === "donor" ? "cancelledByDonor" : "cancelledByRequester")}
-                        {d.cancelReason && ` · ${t("reasonText", { reason: d.cancelReason })}`}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {showDonors && donorLists}
 
           {active && (
             <>

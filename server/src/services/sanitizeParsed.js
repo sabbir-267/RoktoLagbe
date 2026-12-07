@@ -13,7 +13,7 @@ import { canonicalDistrict } from "../utils/districts.js";
 const DAY = 24 * 60 * 60 * 1000;
 const LANGUAGES = ["bangla", "english", "banglish", "other"];
 
-export const REQUIRED_FIELDS = ["patientName", "bloodGroup", "unitsNeeded", "hospital", "district", "neededBy"];
+export const REQUIRED_FIELDS = ["patientName", "disease", "bloodGroup", "unitsNeeded", "hospital", "district", "neededBy"];
 
 const BANGLA_DIGITS = "০১২৩৪৫৬৭৮৯";
 const toLatinDigits = (s) => String(s).replace(/[০-৯]/g, (d) => String(BANGLA_DIGITS.indexOf(d)));
@@ -40,6 +40,9 @@ export const sanitizeParsed = (raw, { now = Date.now() } = {}) => {
 
   const patientName = cleanText(raw.patientName, 80);
   if (patientName && patientName.length >= 2) fields.patientName = patientName;
+
+  const disease = cleanText(raw.disease, 120);
+  if (disease && disease.length >= 2) fields.disease = disease;
 
   if (raw.bloodGroup !== undefined) {
     const bg = normalizeBloodGroup(raw.bloodGroup);

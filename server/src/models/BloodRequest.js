@@ -5,6 +5,9 @@ const bloodRequestSchema = new mongoose.Schema(
   {
     requester: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     patientName: { type: String, required: true },
+    // The patient's disease or reason for needing blood (e.g. Thalassemia, dengue, surgery).
+    // Required by the API for new requests; not by the schema, so older requests still save.
+    disease: { type: String, trim: true, maxlength: 120 },
     bloodGroup: {
       type: String,
       enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],

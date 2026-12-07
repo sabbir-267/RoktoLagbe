@@ -312,6 +312,32 @@ const run = async () => {
   const jc = await api("POST", `/api/requests/${req4}/donations/me/cancel`, donorJ.token, {});
   check("a recorded donation can't be cancelled, only undone (409)", jc.status === 409, `status ${jc.status}`);
 
+  console.log("\n— Accepting moves a request to in progress; My requests lists it for the donor —");
+  const donorK = await makeDonor("DonorK");
+  const req5 = await makeRequest(requester, [[donorK, "pending"]]);
+  const acc5 = await api("POST", `/api/requests/${req5}/respond`, donorK.token, { response: "accepted" });
+  check("donor accepts (200)", acc5.status === 200, `status ${acc5.status} ${JSON.stringify(acc5.data)}`);
+  check("  request is now in progress", (await BloodRequest.findById(req5).lean()).status === "in_progress");
+  const pub = await api("GET", `/api/requests?limit=50&bloodGroup=O%2B&district=Dhaka`, donorK.token);
+  const pubRow = pub.data?.requests?.find((x) => String(x.id) === req5);
+  check("  still in the public list, labelled for the donor", pubRow?.status === "in_progress" && pubRow.myResponse === "accepted", JSON.stringify(pubRow && { s: pubRow.status, m: pubRow.myResponse }));
+  const mineK = await api("GET", "/api/requests/mine", donorK.token);
+  const rowK = mineK.data?.requests?.find((x) => String(x.id) === req5);
+  check("  donor's My requests lists it as accepted", rowK?.myResponse === "accepted" && !rowK.isMine && rowK.myDonation?.recorded === false, JSON.stringify(rowK));
+  const onlyAcc = await api("GET", "/api/requests/mine?role=accepted", donorK.token);
+  check("  role=accepted shows only accepted ones", onlyAcc.data?.requests?.length === 1, `${onlyAcc.data?.requests?.length}`);
+  const onlyPosted = await api("GET", "/api/requests/mine?role=requested", donorK.token);
+  check("  role=requested shows none for this donor", onlyPosted.data?.total === 0, JSON.stringify(onlyPosted.data));
+  const reqMine = await api("GET", "/api/requests/mine?role=requested", requester.token);
+  const rowR = reqMine.data?.requests?.find((x) => String(x.id) === req5);
+  check("  requester's My requests marks it as theirs", rowR?.isMine === true && rowR.myResponse === undefined, JSON.stringify(rowR && { i: rowR.isMine, m: rowR.myResponse }));
+  const edit5 = await api("PATCH", `/api/requests/${req5}`, requester.token, { notes: "Bring your NID" });
+  check("  the requester can still edit it while in progress (200)", edit5.status === 200, `status ${edit5.status} ${JSON.stringify(edit5.data)}`);
+  await api("POST", `/api/requests/${req5}/donations/me/cancel`, donorK.token, {});
+  check("  when the only accepted donor cancels, it goes back to open", (await BloodRequest.findById(req5).lean()).status === "open");
+  const mineK2 = await api("GET", "/api/requests/mine", donorK.token);
+  check("  and stays in the donor's list as cancelled", mineK2.data?.requests?.find((x) => String(x.id) === req5)?.myResponse === "cancelled");
+
   console.log("\n— Legacy profiles and admin view —");
   const donorD = await makeDonor("Legacy", new Date(Date.now() - 50 * DAY));
   const histD = await api("GET", "/api/donors/me/donations", donorD.token);

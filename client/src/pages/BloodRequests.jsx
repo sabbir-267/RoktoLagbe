@@ -13,7 +13,9 @@ import useT from "../i18n/useT";
 import requests from "../i18n/requests";
 
 const PAGE_SIZE = 12;
-const KEYS = ["bloodGroup", "district", "component", "urgency", "status"];
+const KEYS = ["bloodGroup", "district", "component", "urgency", "status", "role"];
+// Only meaningful on the My requests tab
+const MINE_KEYS = ["status", "role"];
 
 // The URL is the source of truth, so searches can be shared and the back button works
 function readFilters(params) {
@@ -27,8 +29,8 @@ function toParams(f) {
   const p = new URLSearchParams();
   if (f.tab === "mine") p.set("tab", "mine");
   KEYS.forEach((k) => {
-    // "status" is only meaningful on the My requests tab
-    if (f[k] && (k !== "status" || f.tab === "mine")) p.set(k, f[k]);
+    // "status" and "role" are only meaningful on the My requests tab
+    if (f[k] && (!MINE_KEYS.includes(k) || f.tab === "mine")) p.set(k, f[k]);
   });
   if (f.page > 1) p.set("page", String(f.page));
   return p;
@@ -86,9 +88,8 @@ export default function BloodRequests() {
     const params = { page: applied.page, limit: PAGE_SIZE };
     KEYS.forEach((k) => {
       if (!applied[k]) return;
-      if (k === "status" && !mine) return;
-      // "My requests" only filters by status; the other filters apply to the public list
-      if (mine && k !== "status") return;
+      // "My requests" only filters by status and role; the other filters apply to the public list
+      if (MINE_KEYS.includes(k) !== mine) return;
       params[k] = applied[k];
     });
 
@@ -117,13 +118,13 @@ export default function BloodRequests() {
 
   const go = (next) => setSearchParams(toParams(next));
   const change = (patch) => go({ ...applied, ...patch, page: 1 });
-  const reset = () => go({ tab: applied.tab, page: 1, bloodGroup: "", district: "", component: "", urgency: "", status: "" });
+  const reset = () => go({ tab: applied.tab, page: 1, bloodGroup: "", district: "", component: "", urgency: "", status: "", role: "" });
   const goToPage = (p) => {
     go({ ...applied, page: p });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const hasFilters = mine ? Boolean(applied.status) : KEYS.slice(0, 4).some((k) => applied[k]);
+  const hasFilters = mine ? MINE_KEYS.some((k) => applied[k]) : KEYS.slice(0, 4).some((k) => applied[k]);
   const from = (applied.page - 1) * PAGE_SIZE + 1;
   const to = Math.min(applied.page * PAGE_SIZE, total);
 
@@ -219,7 +220,12 @@ export default function BloodRequests() {
             </div>
           </>
         ) : (
-          <div className="max-w-xs">
+          <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+            <SelectField label={t("roleFilter")} value={applied.role} onChange={(e) => change({ role: e.target.value })}>
+              <option value="">{t("roleAll")}</option>
+              <option value="requested">{t("roleRequested")}</option>
+              <option value="accepted">{t("roleAccepted")}</option>
+            </SelectField>
             <SelectField label={t("status")} value={applied.status} onChange={(e) => change({ status: e.target.value })}>
               <option value="">{t("allStatuses")}</option>
               {Object.keys(STATUS).map((v) => (

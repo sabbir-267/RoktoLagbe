@@ -46,6 +46,7 @@ export function normalizeRequest(raw) {
     notes: raw.notes || "",
     contactPhone: raw.contactPhone || "",
     patientName: raw.patientName || "",
+    disease: raw.disease || "",
     isMine: Boolean(raw.isMine),
     myResponse: raw.myResponse || "",
     // For a donor who said yes: { requesterConfirmed, donorConfirmed, recorded, donatedAt, cancelledBy, cancelReason }

@@ -125,6 +125,7 @@ const run = async () => {
 
   const reqBody = (extra = {}) => ({
     patientName: "Match Patient",
+    disease: "Surgery",
     bloodGroup: "A+",
     unitsNeeded: 2,
     hospital: "Enam Medical College",

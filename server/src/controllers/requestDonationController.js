@@ -354,6 +354,12 @@ export const cancelDonation = asyncHandler(async (req, res) => {
   );
   if (!done.modifiedCount) throw new ApiError(409, "This request was just changed. Refresh and try again.");
 
+  // No donor is coming any more: back to open, so it reads as still looking for donors
+  await BloodRequest.updateOne(
+    { _id: r._id, status: "in_progress", "matchedDonors.response": { $ne: "accepted" } },
+    { $set: { status: "open" } }
+  );
+
   const why = reason ? ` Reason: ${reason}` : "";
   if (side === "donor") {
     await notifyUser(other, r, "A donor cancelled", `A donor who said yes to your ${r.bloodGroup} request at ${r.hospital} can no longer donate.${why} You can notify more matching donors from your request page.`);

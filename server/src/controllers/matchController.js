@@ -118,6 +118,8 @@ export const respondToRequest = asyncHandler(async (req, res) => {
   );
 
   if (response === "accepted") {
+    // A donor is coming: the request is now in progress (it stays listed, as more may be needed)
+    await BloodRequest.updateOne({ _id: r._id, status: "open" }, { $set: { status: "in_progress" } });
     await Notification.create({
       user: r.requester,
       type: "request_update",
