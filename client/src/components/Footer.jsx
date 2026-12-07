@@ -47,11 +47,12 @@ export default function Footer() {
   const { t, n } = useT(layout);
   const { user } = useAuth();
   const donorLink = becomeDonorLink(user);
-  // "Become a donor" goes to sign-up for guests, the donor form for members, and is hidden for donors
+  // "Become a donor" goes to sign-up for guests, the donor form for members, and is hidden for donors.
+  // "Blood bank portal" is only for blood bank staff (the page itself is staff-only too).
   const linksOf = (col) =>
     col.links
       .map(([to, key]) => (key === "fBecomeDonor" ? [donorLink, key] : [to, key]))
-      .filter(([to]) => to);
+      .filter(([to, key]) => to && (key !== "fBankPortal" || user?.role === "bank_staff"));
   return (
     <footer className="mt-16 border-t border-gray-200 bg-white">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 md:grid-cols-[1.4fr_repeat(4,1fr)]">
