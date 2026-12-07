@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { BellRing,
@@ -22,6 +22,8 @@ import { URGENCY, STATUS, normalizeRequest, isActive } from "../utils/requests";
 import { toWhatsAppNumber } from "../utils/phone";
 import { parseError } from "../utils/errors";
 import DonorMatches from "../components/DonorMatches";
+import DonorDonationCard from "../components/DonorDonationCard";
+import { useChatEvent } from "../context/MessagesContext";
 import DonorTripCard from "../components/trip/DonorTripCard";
 import RequesterTripsPanel from "../components/trip/RequesterTripsPanel";
 import RequesterRidesPanel from "../components/ride/RequesterRidesPanel";
@@ -63,6 +65,9 @@ export default function RequestDetail() {
   const [showFulfil, setShowFulfil] = useState(false);
   // Accepted donors listed in the "mark fulfilled" form, each { donorId, name, bloodGroup, checked }
   const [fulfilDonors, setFulfilDonors] = useState(null);
+  // Bumped when a donor's donation changes, to refresh the ride/trip panels that list accepted donors
+  const [panelKey, setPanelKey] = useState(0);
+  const bumpPanels = useCallback(() => setPanelKey((k) => k + 1), []);
 
   function toggleFulfil() {
     const opening = !showFulfil;
@@ -95,6 +100,24 @@ export default function RequestDetail() {
       cancelled = true;
     };
   }, [id, requestKey]);
+
+  // Refreshes the request without the loading spinner (after a donation change)
+  const refreshQuiet = useCallback(() => {
+    getRequest(id)
+      .then((data) => setResult((res) => (res.request ? { ...res, request: normalizeRequest(data.request) } : res)))
+      .catch(() => {});
+  }, [id]);
+
+  // The requester confirmed or cancelled this donor's donation: update the donor's view live
+  useChatEvent(
+    "donation:update",
+    useCallback(
+      (msg) => {
+        if (msg && String(msg.requestId) === String(id)) refreshQuiet();
+      },
+      [id, refreshQuiet]
+    )
+  );
 
   const { request: r, error } = result;
   const reload = () => setVersion((v) => v + 1);
@@ -140,11 +163,14 @@ export default function RequestDetail() {
     try {
       const data = await setRequestStatus(r.id, next, fulfilledUnits, donorIds);
       const recorded = data?.donations?.recorded || 0;
+      const awaiting = data?.donations?.awaitingDonor || 0;
       toast.success(
         next === "fulfilled"
           ? recorded > 0
             ? t("toastFulfilledDonors", { count: recorded })
-            : t("toastFulfilled")
+            : awaiting > 0
+              ? t("toastFulfilledAwaiting", { count: awaiting })
+              : t("toastFulfilled")
           : next === "cancelled"
             ? t("toastCancelled")
             : t("toastStatus")
@@ -337,26 +363,34 @@ export default function RequestDetail() {
                 </p>
               )}
 
-              {r.isMine && active && <RequesterRidesPanel requestId={r.id} />}
+              {r.isMine && active && <RequesterRidesPanel key={`rides-${panelKey}`} requestId={r.id} />}
 
-              {r.isMine && active && <RequesterTripsPanel requestId={r.id} hospital={hospitalPoint} />}
+              {r.isMine && active && <RequesterTripsPanel key={`trips-${panelKey}`} requestId={r.id} hospital={hospitalPoint} />}
 
-              <DonorMatches requestId={r.id} active={active} onChanged={reload} canConfirm={r.isMine || user?.role === "admin"} />
+              <DonorMatches
+                requestId={r.id}
+                active={active}
+                onChanged={reload}
+                onDonorsChanged={bumpPanels}
+                canConfirm={r.isMine || user?.role === "admin"}
+              />
             </>
           )}
 
-          {/* Donor response: only for donors who were notified about this request */}
-          {user && !r.isMine && active && r.myResponse && (
+          {/* A donor who said yes: confirm the donation (two-sided) or cancel it. Stays visible after the
+              request closes, so the donor can still confirm a donation the requester confirmed. */}
+          {user && !r.isMine && ["accepted", "cancelled"].includes(r.myResponse) && (
+            <DonorDonationCard request={r} active={active} onChanged={refreshQuiet} />
+          )}
+
+          {/* Donor response: only for donors who were notified about this request and haven't said yes */}
+          {user && !r.isMine && active && ["pending", "declined"].includes(r.myResponse) && (
             <section className="rounded-2xl bg-white p-6 shadow-sm">
               <h2 className="flex items-center gap-2 font-semibold text-brand-blue">
                 <HeartHandshake size={19} />
                 {t("canYouDonate")}
               </h2>
-              {r.myResponse === "accepted" ? (
-                <p className="mt-3 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">
-                  {t("youAccepted")}
-                </p>
-              ) : r.myResponse === "declined" ? (
+              {r.myResponse === "declined" ? (
                 <p className="mt-3 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
                   {t("youDeclined")}
                 </p>

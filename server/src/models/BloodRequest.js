@@ -43,10 +43,19 @@ const bloodRequestSchema = new mongoose.Schema(
       {
         donor: { type: mongoose.Schema.Types.ObjectId, ref: "DonorProfile" },
         matchScore: Number,
-        response: { type: String, enum: ["pending", "accepted", "declined"], default: "pending" },
+        // "cancelled": the donor had accepted, then the donor or the requester called it off
+        response: { type: String, enum: ["pending", "accepted", "declined", "cancelled"], default: "pending" },
         notifiedAt: Date,
-        // Set when the requester confirms this donor actually gave blood (models/Donation.js)
+        // Two-sided donation confirmation (controllers/requestDonationController.js): the donation
+        // is recorded only after BOTH the requester and the donor confirm, in either order.
+        requesterConfirmedAt: Date,
+        donorConfirmedAt: Date,
+        donatedAt: Date, // donation date given by whoever confirmed first
+        // Set once both sides confirmed and the donation was recorded (models/Donation.js)
         donation: { type: mongoose.Schema.Types.ObjectId, ref: "Donation" },
+        cancelledAt: Date,
+        cancelledBy: { type: String, enum: ["requester", "donor"] },
+        cancelReason: String,
         // Live trip of an accepted donor (docs/maps-and-live-tracking.md §2).
         // lat/lng/accuracy exist only while status is "on_the_way" and are seen only by
         // the requester, admins and the donor themself (see controllers/tripController.js).

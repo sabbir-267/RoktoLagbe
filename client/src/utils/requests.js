@@ -48,6 +48,8 @@ export function normalizeRequest(raw) {
     patientName: raw.patientName || "",
     isMine: Boolean(raw.isMine),
     myResponse: raw.myResponse || "",
+    // For a donor who said yes: { requesterConfirmed, donorConfirmed, recorded, donatedAt, cancelledBy, cancelReason }
+    myDonation: raw.myDonation || null,
     autoNotify: raw.autoNotify || null, // only sent to the requester
   };
 }

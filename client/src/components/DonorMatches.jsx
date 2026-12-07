@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { BadgeCheck, BellRing, MapPin, Phone, MessageCircle, RefreshCw, Users, CheckCircle2, HeartHandshake } from "lucide-react";
-import { getMatches, notifyMatches, getResponses, confirmDonation, undoDonation } from "../services/requests";
+import { BadgeCheck, BellRing, MapPin, Phone, MessageCircle, RefreshCw, Users, CheckCircle2, HeartHandshake, XCircle, Hourglass } from "lucide-react";
+import { getMatches, notifyMatches, getResponses, confirmDonation, undoDonation, cancelDonation } from "../services/requests";
+import { useChatEvent } from "../context/MessagesContext";
 import { parseError } from "../utils/errors";
 import { toWhatsAppNumber } from "../utils/phone";
 import Spinner from "./Spinner";
@@ -14,6 +15,7 @@ const RESPONSE = {
   accepted: "bg-green-50 text-green-700",
   declined: "bg-gray-100 text-gray-500",
   pending: "bg-amber-50 text-amber-700",
+  cancelled: "bg-gray-100 text-gray-500",
 };
 
 function ContactButtons({ phone }) {
@@ -40,29 +42,50 @@ function ContactButtons({ phone }) {
   );
 }
 
-// The requester confirms that a donor who said yes actually gave blood.
-// That resets the donor's last donation date and adds it to their donation history.
+// Two-sided confirmation, requester's side: the donation is recorded only after both the
+// requester and the donor confirm it. Either side can also cancel it before it is recorded.
 function DonationConfirm({ requestId, donor, onDone }) {
   const { t } = useT(requests);
   const [busy, setBusy] = useState(false);
 
   async function run(action) {
+    let reason;
+    if (action === "cancel") {
+      if (!window.confirm(t("cancelDonationAsk", { name: donor.name }))) return;
+      reason = window.prompt(t("cancelReasonAsk"), "");
+      if (reason === null) return;
+    }
     setBusy(true);
     try {
       if (action === "confirm") {
-        await confirmDonation(requestId, donor.donorId);
-        toast.success(t("donationConfirmedToast", { name: donor.name }));
-      } else {
+        const data = await confirmDonation(requestId, donor.donorId);
+        toast.success(data?.state?.recorded ? t("donationConfirmedToast", { name: donor.name }) : t("waitingDonorToast", { name: donor.name }));
+      } else if (action === "undo") {
         await undoDonation(requestId, donor.donorId);
         toast.success(t("donationUndone"));
+      } else {
+        await cancelDonation(requestId, donor.donorId, reason.trim());
+        toast.success(t("donationCancelledToast"));
       }
-      onDone();
+      onDone(action);
     } catch (err) {
       toast.error(parseError(err).message);
+      onDone("error");
     } finally {
       setBusy(false);
     }
   }
+
+  const undoBtn = (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => run("undo")}
+      className="text-xs font-semibold text-gray-600 underline hover:text-red-600 disabled:opacity-50"
+    >
+      {t("undo")}
+    </button>
+  );
 
   if (donor.donationConfirmed) {
     return (
@@ -71,33 +94,54 @@ function DonationConfirm({ requestId, donor, onDone }) {
           <HeartHandshake size={16} />
           {t("donationConfirmed")}
         </span>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => run("undo")}
-          className="text-xs font-semibold text-gray-600 underline hover:text-red-600 disabled:opacity-50"
-        >
-          {t("undo")}
-        </button>
+        {undoBtn}
       </div>
     );
   }
   return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={() => run("confirm")}
-      title={t("confirmDonationHint")}
-      className="mt-3 flex w-full items-center justify-center gap-1 rounded-lg border border-green-600 bg-white px-2 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-50 disabled:opacity-60"
-    >
-      <HeartHandshake size={15} />
-      {t("confirmDonation")}
-    </button>
+    <div className="mt-3 space-y-2">
+      {donor.requesterConfirmed ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
+          <span className="flex items-center gap-1">
+            <Hourglass size={15} />
+            {t("waitingForDonor")}
+          </span>
+          {undoBtn}
+        </div>
+      ) : (
+        <>
+          {donor.donorConfirmed && (
+            <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-brand-blue">{t("donorSaysDonated")}</p>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => run("confirm")}
+            title={t("confirmDonationHint")}
+            className="flex w-full items-center justify-center gap-1 rounded-lg border border-green-600 bg-white px-2 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-50 disabled:opacity-60"
+          >
+            <HeartHandshake size={15} />
+            {t("confirmDonation")}
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => run("cancel")}
+        className="flex w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-gray-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-60"
+      >
+        <XCircle size={14} />
+        {t("cancelDonation")}
+      </button>
+    </div>
   );
 }
 
 // Shown to the requester (and bank staff / admins) of an active request
-export default function DonorMatches({ requestId, active, onChanged, canConfirm = false }) {
+// onDonorsChanged: called when a donor's donation changed (confirmed, cancelled...), so the page
+// can refresh panels that list accepted donors (rides, trips)
+export default function DonorMatches({ requestId, active, onChanged, onDonorsChanged, canConfirm = false }) {
   const { t, n: num, dist } = useT(requests);
   const [includeOther, setIncludeOther] = useState(false);
   const [version, setVersion] = useState(0);
@@ -136,6 +180,20 @@ export default function DonorMatches({ requestId, active, onChanged, canConfirm 
     };
   }, [requestId, active, includeOther, loadKey]);
 
+  // The donor confirmed or cancelled on their side: refresh the list live
+  useChatEvent(
+    "donation:update",
+    useCallback(
+      (msg) => {
+        if (msg && String(msg.requestId) === String(requestId)) {
+          setVersion((v) => v + 1);
+          onDonorsChanged?.();
+        }
+      },
+      [requestId, onDonorsChanged]
+    )
+  );
+
   async function notify() {
     setNotifying(true);
     try {
@@ -162,6 +220,7 @@ export default function DonorMatches({ requestId, active, onChanged, canConfirm 
   const { matches, groups, note, responses, error } = result;
   const counts = responses?.counts;
   const accepted = responses?.accepted || [];
+  const cancelled = responses?.cancelled || [];
 
   return (
     <section className="rounded-2xl bg-white p-6 shadow-sm">
@@ -203,12 +262,13 @@ export default function DonorMatches({ requestId, active, onChanged, canConfirm 
       {status === "ready" && (
         <>
           {counts && counts.notified > 0 && (
-            <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+            <div className={`mt-4 grid gap-2 text-center ${counts.cancelled > 0 ? "grid-cols-3 sm:grid-cols-5" : "grid-cols-4"}`}>
               {[
                 ["countNotified", counts.notified],
                 ["countWaiting", counts.pending],
                 ["countAccepted", counts.accepted],
                 ["countDeclined", counts.declined],
+                ...(counts.cancelled > 0 ? [["countCancelled", counts.cancelled]] : []),
               ].map(([label, n]) => (
                 <div key={label} className="rounded-xl bg-gray-50 px-2 py-3">
                   <p className="text-xl font-bold text-gray-900">{num(n)}</p>
@@ -239,11 +299,43 @@ export default function DonorMatches({ requestId, active, onChanged, canConfirm 
                     {d.phone && <p className="mt-1 text-sm font-medium text-gray-700">{d.phone}</p>}
                     {d.phone && <ContactButtons phone={d.phone} />}
                     {canConfirm && (
-                      <DonationConfirm requestId={requestId} donor={d} onDone={() => setVersion((v) => v + 1)} />
+                      <DonationConfirm
+                        requestId={requestId}
+                        donor={d}
+                        onDone={(action) => {
+                          setVersion((v) => v + 1);
+                          if (action === "cancel") onDonorsChanged?.();
+                        }}
+                      />
                     )}
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {cancelled.length > 0 && (
+            <div className="mt-5">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-500">
+                <XCircle size={17} />
+                {t("cancelledDonors")}
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {cancelled.map((d) => (
+                  <li key={d.donorId} className="flex items-start gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm">
+                    <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-700">
+                        {d.name} <span className="font-normal text-gray-500">· {d.bloodGroup}</span>
+                      </p>
+                      <p className="text-gray-500">
+                        {t(d.cancelledBy === "donor" ? "cancelledByDonor" : "cancelledByRequester")}
+                        {d.cancelReason && ` · ${t("reasonText", { reason: d.cancelReason })}`}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 

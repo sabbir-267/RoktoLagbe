@@ -137,13 +137,19 @@ export const getResponses = asyncHandler(async (req, res) => {
   const profiles = await DonorProfile.find({ _id: { $in: ids } }).populate("user", "name phone avatar").lean();
   const byId = new Map(profiles.map((p) => [String(p._id), p]));
 
-  const counts = { notified: r.matchedDonors.length, pending: 0, accepted: 0, declined: 0 };
+  const counts = { notified: r.matchedDonors.length, pending: 0, accepted: 0, declined: 0, cancelled: 0 };
   const accepted = [];
+  const cancelled = [];
   for (const m of r.matchedDonors) {
-    counts[m.response] += 1;
-    if (m.response !== "accepted") continue;
+    counts[m.response] = (counts[m.response] || 0) + 1;
+    if (m.response !== "accepted" && m.response !== "cancelled") continue;
     const p = byId.get(String(m.donor));
     if (!p) continue;
+    if (m.response === "cancelled") {
+      // No phone: the donor is no longer coming
+      cancelled.push({ donorId: p._id, name: p.user?.name, avatar: p.user?.avatar, bloodGroup: p.bloodGroup, cancelledBy: m.cancelledBy, cancelReason: m.cancelReason, cancelledAt: m.cancelledAt });
+      continue;
+    }
     accepted.push({
       donorId: p._id,
       name: p.user?.name,
@@ -153,9 +159,13 @@ export const getResponses = asyncHandler(async (req, res) => {
       upazila: p.upazila,
       isVerified: p.isVerified,
       phone: p.user?.phone, // shared because the donor accepted this request
+      // Two-sided confirmation: recorded only once both have confirmed
+      requesterConfirmed: !!m.requesterConfirmedAt,
+      donorConfirmed: !!m.donorConfirmedAt,
+      donatedAt: m.donatedAt || null,
       donationConfirmed: !!m.donation,
     });
   }
 
-  res.json({ success: true, requestId: r._id, status: r.status, counts, accepted });
+  res.json({ success: true, requestId: r._id, status: r.status, counts, accepted, cancelled });
 });

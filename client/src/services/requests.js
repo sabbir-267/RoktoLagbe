@@ -34,9 +34,15 @@ export const getResponses = (id) => api.get(`/requests/${id}/responses`).then((r
 export const respondToRequest = (id, response) =>
   api.post(`/requests/${id}/respond`, { response }).then((r) => r.data);
 
-// The requester confirms an accepted donor actually gave blood (resets their last donation date)
+// Two-sided donation confirmation. donorId is a donor profile id (requester) or "me" (the donor).
+// The donation is recorded once both the requester and the donor have confirmed.
 export const confirmDonation = (requestId, donorId, donatedAt) =>
   api.post(`/requests/${requestId}/donations/${donorId}`, donatedAt ? { donatedAt } : {}).then((r) => r.data);
 
+// Takes back your own confirmation, or undoes a recorded donation (within 48 hours)
 export const undoDonation = (requestId, donorId) =>
   api.delete(`/requests/${requestId}/donations/${donorId}`).then((r) => r.data);
+
+// Either side calls off an accepted donation that hasn't been recorded
+export const cancelDonation = (requestId, donorId, reason) =>
+  api.post(`/requests/${requestId}/donations/${donorId}/cancel`, reason ? { reason } : {}).then((r) => r.data);

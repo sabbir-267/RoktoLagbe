@@ -8,7 +8,9 @@ import { normalizeBloodGroup } from "../utils/bloodGroup.js";
 import { urgencyFromNeededBy } from "../utils/urgency.js";
 import { REQUEST_GRACE_MS } from "../services/requestService.js";
 import { endTripsForRequest } from "./tripController.js";
-import { recordRequestDonation } from "./requestDonationController.js";
+import { confirmSide } from "./requestDonationController.js";
+import Notification from "../models/Notification.js";
+import { emitToUser } from "../services/socket.js";
 
 const MAX_ACTIVE_PER_USER = 3;
 const ACTIVE = ["open", "in_progress"];
@@ -152,17 +154,36 @@ export const listMine = asyncHandler(async (req, res) => {
 
 export const getRequest = asyncHandler(async (req, res) => {
   const r = await BloodRequest.findById(req.params.id);
-  const visible = r && (ACTIVE.includes(r.status) || isOwnerOf(r, req.user) || isPrivileged(req.user));
+  if (!r) throw new ApiError(404, "Request not found");
+
+  // A donor notified about this request (their own entry), if the viewer is one
+  let entry;
+  if (req.user && !isOwnerOf(r, req.user)) {
+    const donor = await DonorProfile.findOne({ user: req.user._id }).select("_id");
+    entry = donor && r.matchedDonors.find((m) => String(m.donor) === String(donor._id));
+  }
+  // A donor who said yes can still open the request after it closes, to confirm their donation
+  const committed = entry && (entry.response === "accepted" || entry.response === "cancelled");
+  const visible = ACTIVE.includes(r.status) || isOwnerOf(r, req.user) || isPrivileged(req.user) || committed;
   if (!visible) throw new ApiError(404, "Request not found");
 
   const dto = toRequestDto(r, req.user);
 
-  // Tell a notified donor their own answer ("pending" | "accepted" | "declined").
-  // It is absent for everyone else, so the page knows not to show the reply buttons.
-  if (req.user && !isOwnerOf(r, req.user)) {
-    const donor = await DonorProfile.findOne({ user: req.user._id }).select("_id");
-    const entry = donor && r.matchedDonors.find((m) => String(m.donor) === String(donor._id));
-    if (entry) dto.myResponse = entry.response;
+  // Tell a notified donor their own answer ("pending" | "accepted" | "declined" | "cancelled")
+  // and, once they said yes, where the two-sided donation confirmation stands.
+  // Both are absent for everyone else, so the page knows not to show the donor's buttons.
+  if (entry) {
+    dto.myResponse = entry.response;
+    if (committed) {
+      dto.myDonation = {
+        requesterConfirmed: !!entry.requesterConfirmedAt,
+        donorConfirmed: !!entry.donorConfirmedAt,
+        recorded: !!entry.donation,
+        donatedAt: entry.donatedAt || null,
+        cancelledBy: entry.cancelledBy || null,
+        cancelReason: entry.cancelReason || null,
+      };
+    }
   }
 
   res.json({ success: true, request: dto });
@@ -238,19 +259,35 @@ export const setStatus = asyncHandler(async (req, res) => {
   // A closed request ends any live trips and clears their coordinates
   if (!ACTIVE.includes(status)) await endTripsForRequest(updated._id);
 
-  // Fulfilled = the donors who said yes gave blood: record it for each of them (resets their last
-  // donation date, adds it to their history and the leaderboard). The requester can untick donors
-  // who didn't donate (donorIds); without a list every accepted donor is recorded.
-  const donations = { recorded: 0, failed: [] };
+  // Fulfilled = the donors who said yes gave blood. That counts as the requester's confirmation
+  // for each of them; a donation is recorded once the donor confirms too (two-sided, see
+  // requestDonationController.js). The requester can untick donors who didn't donate (donorIds);
+  // without a list every accepted donor is confirmed.
+  const donations = { recorded: 0, awaitingDonor: 0, failed: [] };
   if (status === "fulfilled" && (owner || req.user.role === "admin")) {
     const chosen = Array.isArray(req.body.donorIds) ? new Set(req.body.donorIds.map(String)) : null;
     const now = new Date();
     for (const m of updated.matchedDonors) {
-      if (m.response !== "accepted" || m.donation) continue;
+      if (m.response !== "accepted" || m.donation || m.requesterConfirmedAt) continue;
       if (chosen && !chosen.has(String(m.donor))) continue;
       try {
-        await recordRequestDonation(updated, m.donor, now, req.user._id);
-        donations.recorded += 1;
+        const result = await confirmSide(updated, m.donor, "requester", now, req.user._id);
+        if (result.recorded) donations.recorded += 1;
+        else {
+          donations.awaitingDonor += 1;
+          const profile = await DonorProfile.findById(m.donor).select("user");
+          if (profile) {
+            const n = await Notification.create({
+              user: profile.user,
+              type: "request_update",
+              title: "Please confirm your donation",
+              message: `The requester marked their ${updated.bloodGroup} request at ${updated.hospital} as fulfilled and confirmed you donated. Open the request and confirm it too, so it is added to your donation history.`,
+              relatedRequest: updated._id,
+            });
+            emitToUser(profile.user, "notification:new", { type: "request_update", relatedRequest: updated._id, notificationId: n._id });
+            emitToUser(profile.user, "donation:update", { requestId: updated._id, donorId: m.donor });
+          }
+        }
       } catch (err) {
         donations.failed.push({ donorId: m.donor, message: err.message });
       }

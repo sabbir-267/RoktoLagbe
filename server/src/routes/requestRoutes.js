@@ -8,7 +8,7 @@ import { parseRequestText } from "../controllers/parseController.js";
 import { getMatches, notifyMatches, respondToRequest, getResponses } from "../controllers/matchController.js";
 import { tripAction, updateTripLocation, getTrips } from "../controllers/tripController.js";
 import { bookRide, cancelRide, getRides, RIDE_PROVIDERS } from "../controllers/rideController.js";
-import { confirmDonation, undoDonation } from "../controllers/requestDonationController.js";
+import { confirmDonation, undoDonation, cancelDonation } from "../controllers/requestDonationController.js";
 import { protect, optionalAuth, requirePhone } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { BLOOD_GROUPS, normalizeBloodGroup } from "../utils/bloodGroup.js";
@@ -218,8 +218,12 @@ router.get("/:id/rides", protect, idRule, validate, getRides);
 router.put("/:id/rides/:donorId", protect, rideLimiter, idRule, rideDonorRule, rideRules, validate, bookRide);
 router.delete("/:id/rides/:donorId", protect, rideLimiter, idRule, rideDonorRule, validate, cancelRide);
 
-// The requester confirms a donor actually gave blood (resets their last donation date)
-const donorIdRule = param("donorId").isMongoId().withMessage("Invalid donor id");
+// Two-sided donation confirmation: the requester and the donor both confirm, then it is recorded.
+// Either side can take back a confirmation or cancel the donation (docs/donation-confirmation.md).
+// :donorId is a donor profile id (requester/admin) or "me" (the donor)
+const donorIdRule = param("donorId")
+  .custom((v) => v === "me" || /^[a-f0-9]{24}$/i.test(v))
+  .withMessage("Invalid donor id");
 router.post(
   "/:id/donations/:donorId",
   protect, idRule, donorIdRule,
@@ -231,6 +235,13 @@ router.post(
   confirmDonation
 );
 router.delete("/:id/donations/:donorId", protect, idRule, donorIdRule, validate, undoDonation);
+router.post(
+  "/:id/donations/:donorId/cancel",
+  protect, idRule, donorIdRule,
+  body("reason").optional({ values: "falsy" }).isString().trim().isLength({ max: 200 }).withMessage("Reason must be at most 200 characters"),
+  validate,
+  cancelDonation
+);
 
 router.get("/:id", optionalAuth, idRule, validate, getRequest);
 router.patch("/:id", protect, idRule, fields(false), validate, updateRequest);

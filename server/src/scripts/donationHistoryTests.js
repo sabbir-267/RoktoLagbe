@@ -1,8 +1,9 @@
 // server/src/scripts/donationHistoryTests.js
 //
 // Donation history and automatic "last donation date" reset:
-//   - the requester confirms an accepted donor gave blood → history entry, date reset, +1 total
-//   - undo restores the previous date
+//   - two-sided confirmation: the requester AND the donor confirm (either order) → history entry,
+//     date reset, +1 total. One side alone records nothing.
+//   - either side can undo (restores the previous date) or cancel the donation (frees the donor)
 //   - a date the donor types becomes a self-reported entry; a later confirmation/bank record of the
 //     same donation replaces it instead of counting twice
 //   - legacy profiles (date but no records) still show an entry
@@ -131,14 +132,26 @@ const run = async () => {
   });
   check("a future date is rejected (400)", fut.status === 400, `status ${fut.status}`);
 
-  const c1 = await api("POST", `/api/requests/${reqId}/donations/${donorA.profileId}`, requester.token, {});
-  check("requester confirms the donation (201)", c1.status === 201, `status ${c1.status} ${JSON.stringify(c1.data)}`);
+  const half = await api("POST", `/api/requests/${reqId}/donations/${donorA.profileId}`, requester.token, {});
+  check("requester confirms: waits for the donor (200)", half.status === 200 && half.data?.state?.requesterConfirmed && !half.data.state.recorded, `status ${half.status} ${JSON.stringify(half.data)}`);
   let pa = await profile(donorA);
+  check("  nothing recorded yet (date and total unchanged)", sameDay(pa.lastDonationDate, oldDate) && (pa.totalDonations || 0) === 0, `${pa.lastDonationDate} total ${pa.totalDonations}`);
+  check("  donor was asked to confirm", !!(await Notification.findOne({ user: donorA.id, relatedRequest: reqId, title: /Please confirm/ }).lean()));
+  const again0 = await api("POST", `/api/requests/${reqId}/donations/${donorA.profileId}`, requester.token, {});
+  check("  requester confirming again is refused (409)", again0.status === 409, `status ${again0.status}`);
+  const seen = await api("GET", `/api/requests/${reqId}`, donorA.token);
+  check("  donor's request page shows the requester confirmed", seen.data?.request?.myDonation?.requesterConfirmed === true && seen.data.request.myDonation.donorConfirmed === false, JSON.stringify(seen.data?.request?.myDonation));
+  const notMine = await api("POST", `/api/requests/${reqId}/donations/me`, stranger.token, {});
+  check("someone who isn't a donor on it can't confirm as donor (403)", notMine.status === 403, `status ${notMine.status}`);
+
+  const c1 = await api("POST", `/api/requests/${reqId}/donations/me`, donorA.token, {});
+  check("donor confirms too: donation recorded (201)", c1.status === 201 && c1.data?.state?.recorded, `status ${c1.status} ${JSON.stringify(c1.data)}`);
+  pa = await profile(donorA);
   check("last donation date reset to today", sameDay(pa.lastDonationDate, new Date()), `${pa.lastDonationDate}`);
   check("total donations went up by 1", pa.totalDonations === 1, `total ${pa.totalDonations}`);
   check("response shows the next eligible date (~120 days)", c1.data?.donor?.nextEligibleDate && new Date(c1.data.donor.nextEligibleDate) > new Date(Date.now() + 100 * DAY));
   const again = await api("POST", `/api/requests/${reqId}/donations/${donorA.profileId}`, requester.token, {});
-  check("confirming twice is refused (409)", again.status === 409, `status ${again.status}`);
+  check("confirming a recorded donation is refused (409)", again.status === 409, `status ${again.status}`);
 
   const resp = await api("GET", `/api/requests/${reqId}/responses`, requester.token);
   const rowA = resp.data?.accepted?.find((d) => String(d.donorId) === donorA.profileId);
@@ -158,8 +171,9 @@ const run = async () => {
   console.log("\n— Undo —");
   const u1 = await api("DELETE", `/api/requests/${reqId}/donations/${donorA.profileId}`, stranger.token);
   check("someone else cannot undo (403)", u1.status === 403, `status ${u1.status}`);
-  const u2 = await api("DELETE", `/api/requests/${reqId}/donations/${donorA.profileId}`, requester.token);
-  check("requester can undo (200)", u2.status === 200, `status ${u2.status} ${JSON.stringify(u2.data)}`);
+  const u2 = await api("DELETE", `/api/requests/${reqId}/donations/me`, donorA.token);
+  check("the donor can undo too (200)", u2.status === 200 && u2.data?.state && !u2.data.state.recorded && !u2.data.state.requesterConfirmed, `status ${u2.status} ${JSON.stringify(u2.data)}`);
+  check("  requester was told", !!(await Notification.findOne({ user: requester.id, relatedRequest: reqId, title: /undone/ }).lean()));
   pa = await profile(donorA);
   check("previous last donation date restored", sameDay(pa.lastDonationDate, oldDate), `${pa.lastDonationDate}`);
   check("total back to 0", pa.totalDonations === 0, `total ${pa.totalDonations}`);
@@ -183,6 +197,13 @@ const run = async () => {
   let pb = await profile(donorB);
   check("self-reported does not add to total donations", (pb.totalDonations || 0) === 0, `total ${pb.totalDonations}`);
 
+  // Donor confirms first this time; the requester completes it
+  const d2 = await api("POST", `/api/requests/${reqId}/donations/me`, donorB.token, {});
+  check("donor confirms first: waits for the requester (200)", d2.status === 200 && d2.data?.state?.donorConfirmed && !d2.data.state.recorded, `status ${d2.status} ${JSON.stringify(d2.data)}`);
+  check("  requester was asked to confirm", !!(await Notification.findOne({ user: requester.id, relatedRequest: reqId, title: /says they donated/ }).lean()));
+  const respB = await api("GET", `/api/requests/${reqId}/responses`, requester.token);
+  const rowB = respB.data?.accepted?.find((d) => String(d.donorId) === donorB.profileId);
+  check("  requester's list shows the donor confirmed", rowB?.donorConfirmed === true && rowB.requesterConfirmed === false && rowB.donationConfirmed === false, JSON.stringify(rowB));
   const c2 = await api("POST", `/api/requests/${reqId}/donations/${donorB.profileId}`, requester.token, {});
   check("requester confirms the same donation (201)", c2.status === 201, `status ${c2.status} ${JSON.stringify(c2.data)}`);
   const rowsB = await Donation.find({ donor: donorB.profileId }).lean();
@@ -215,7 +236,7 @@ const run = async () => {
   const pc = await profile(donorC);
   check("bank donation reset the date and counted once", sameDay(pc.lastDonationDate, new Date()) && pc.totalDonations === 1, `${pc.lastDonationDate} total ${pc.totalDonations}`);
 
-  console.log("\n— Marking a request fulfilled records the donations —");
+  console.log("\n— Marking a request fulfilled confirms for the requester —");
   const donorE = await makeDonor("DonorE", new Date(Date.now() - 300 * DAY));
   const donorF = await makeDonor("DonorF");
   const req2 = await makeRequest(requester, [[donorE, "accepted"], [donorF, "accepted"]]);
@@ -225,7 +246,13 @@ const run = async () => {
     donorIds: [donorE.profileId], // F said yes but didn't donate
   });
   check("requester marks the request fulfilled (200)", ful.status === 200, `status ${ful.status} ${JSON.stringify(ful.data)}`);
-  check("  1 donation recorded", ful.data?.donations?.recorded === 1, JSON.stringify(ful.data?.donations));
+  check("  1 donor now waits to confirm, nothing recorded yet", ful.data?.donations?.awaitingDonor === 1 && ful.data.donations.recorded === 0, JSON.stringify(ful.data?.donations));
+  const pe0 = await profile(donorE);
+  check("  chosen donor's date not reset yet", (pe0.totalDonations || 0) === 0, `total ${pe0.totalDonations}`);
+  const closedView = await api("GET", `/api/requests/${req2}`, donorE.token);
+  check("  the donor can still open the fulfilled request", closedView.status === 200 && closedView.data?.request?.myDonation?.requesterConfirmed === true, `status ${closedView.status} ${JSON.stringify(closedView.data?.request?.myDonation)}`);
+  const ce = await api("POST", `/api/requests/${req2}/donations/me`, donorE.token, {});
+  check("  the donor confirms on the fulfilled request: recorded (201)", ce.status === 201, `status ${ce.status} ${JSON.stringify(ce.data)}`);
   const pe = await profile(donorE);
   check("chosen donor's last donation date reset to today", sameDay(pe.lastDonationDate, new Date()) && pe.totalDonations === 1, `${pe.lastDonationDate} total ${pe.totalDonations}`);
   const pf = await profile(donorF);
@@ -238,9 +265,52 @@ const run = async () => {
   const donorG = await makeDonor("DonorG");
   const req3 = await makeRequest(requester, [[donorG, "accepted"]]);
   const ful3 = await api("PATCH", `/api/requests/${req3}/status`, requester.token, { status: "fulfilled" });
-  check("fulfilling without a list records every accepted donor", ful3.data?.donations?.recorded === 1, JSON.stringify(ful3.data?.donations));
+  check("fulfilling without a list confirms every accepted donor", ful3.data?.donations?.awaitingDonor === 1, JSON.stringify(ful3.data?.donations));
+  await api("POST", `/api/requests/${req3}/donations/me`, donorG.token, {});
   const pg = await profile(donorG);
-  check("  and resets their date", sameDay(pg.lastDonationDate, new Date()) && pg.totalDonations === 1);
+  check("  and once the donor confirms, their date resets", sameDay(pg.lastDonationDate, new Date()) && pg.totalDonations === 1);
+
+  console.log("\n— Cancelling a donation —");
+  const donorH = await makeDonor("DonorH");
+  const donorI = await makeDonor("DonorI");
+  const donorJ = await makeDonor("DonorJ");
+  const req4 = await makeRequest(requester, [[donorH, "accepted"], [donorI, "accepted"], [donorJ, "accepted"]]);
+  await BloodRequest.updateOne(
+    { _id: req4, "matchedDonors.donor": donorH.profileId },
+    { $set: { "matchedDonors.$.ride": { bookedBy: "requester", provider: "uber", status: "booked", bookedAt: new Date(), updatedAt: new Date() } } }
+  );
+  const sc = await api("POST", `/api/requests/${req4}/donations/${donorH.profileId}/cancel`, stranger.token, {});
+  check("someone else cannot cancel (403)", sc.status === 403, `status ${sc.status}`);
+  const hc = await api("POST", `/api/requests/${req4}/donations/me/cancel`, donorH.token, { reason: "Fell ill" });
+  check("the donor cancels their donation (200)", hc.status === 200, `status ${hc.status} ${JSON.stringify(hc.data)}`);
+  const r4 = await BloodRequest.findById(req4).lean();
+  const eh = r4.matchedDonors.find((m) => String(m.donor) === donorH.profileId);
+  check("  marked cancelled by the donor, with the reason", eh.response === "cancelled" && eh.cancelledBy === "donor" && eh.cancelReason === "Fell ill", JSON.stringify(eh));
+  check("  their booked ride was cancelled", eh.ride?.status === "cancelled" && eh.ride.cancelledBy === "donor", JSON.stringify(eh.ride));
+  check("  requester was told", !!(await Notification.findOne({ user: requester.id, relatedRequest: req4, title: /donor cancelled/i }).lean()));
+  const hAgain = await api("POST", `/api/requests/${req4}/donations/me`, donorH.token, {});
+  check("  a cancelled donor can't confirm (403)", hAgain.status === 403, `status ${hAgain.status}`);
+  const hView = await api("GET", `/api/requests/${req4}`, donorH.token);
+  check("  donor's page shows it as cancelled", hView.data?.request?.myResponse === "cancelled" && hView.data.request.myDonation?.cancelledBy === "donor", JSON.stringify(hView.data?.request?.myDonation));
+
+  await api("POST", `/api/requests/${req4}/donations/me`, donorI.token, {});
+  const ic = await api("POST", `/api/requests/${req4}/donations/${donorI.profileId}/cancel`, requester.token, {});
+  check("the requester cancels a donor's donation, even one the donor confirmed (200)", ic.status === 200, `status ${ic.status} ${JSON.stringify(ic.data)}`);
+  check("  donor was told", !!(await Notification.findOne({ user: donorI.id, relatedRequest: req4, title: /cancelled by the requester/ }).lean()));
+  const r4b = await BloodRequest.findById(req4).lean();
+  const ei = r4b.matchedDonors.find((m) => String(m.donor) === donorI.profileId);
+  check("  confirmations cleared, nothing recorded", ei.response === "cancelled" && ei.cancelledBy === "requester" && !ei.donorConfirmedAt && !ei.donation, JSON.stringify(ei));
+  const ri = await profile(donorI);
+  check("  donor's history unchanged", (ri.totalDonations || 0) === 0 && !ri.lastDonationDate);
+
+  const resp4 = await api("GET", `/api/requests/${req4}/responses`, requester.token);
+  check("responses count 1 accepted and 2 cancelled", resp4.data?.counts?.accepted === 1 && resp4.data.counts.cancelled === 2, JSON.stringify(resp4.data?.counts));
+  check("  cancelled donors are listed without their phone", resp4.data?.cancelled?.length === 2 && !JSON.stringify(resp4.data.cancelled).includes(donorH.phone), JSON.stringify(resp4.data?.cancelled));
+
+  await api("POST", `/api/requests/${req4}/donations/me`, donorJ.token, {});
+  await api("POST", `/api/requests/${req4}/donations/${donorJ.profileId}`, requester.token, {});
+  const jc = await api("POST", `/api/requests/${req4}/donations/me/cancel`, donorJ.token, {});
+  check("a recorded donation can't be cancelled, only undone (409)", jc.status === 409, `status ${jc.status}`);
 
   console.log("\n— Legacy profiles and admin view —");
   const donorD = await makeDonor("Legacy", new Date(Date.now() - 50 * DAY));

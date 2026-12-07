@@ -70,8 +70,8 @@ export const notifyDonors = async (request, { limit = 10, includeOtherDistricts 
 
   // Cooldown: skip donors alerted recently about ANOTHER request that is still open or in
   // progress. Alerts for requests that were since cancelled, expired or fulfilled don't count,
-  // so a donor whose earlier request was cancelled can be alerted again straight away
-  // (a donor who actually gave blood is already excluded by the eligibility rule).
+  // nor do requests whose donation this donor cancelled, so a freed donor can be alerted again
+  // straight away (a donor who actually gave blood is already excluded by the eligibility rule).
   const recent = await Notification.find({
     user: { $in: fresh.map((m) => m.donor.user._id) },
     type: "donor_match",
@@ -79,19 +79,25 @@ export const notifyDonors = async (request, { limit = 10, includeOtherDistricts 
   })
     .select("user relatedRequest")
     .lean();
-  const liveIds = new Set(
+  const donorOfUser = new Map(fresh.map((m) => [String(m.donor.user._id), String(m.donor._id)]));
+  const live = new Map(
     (
       await BloodRequest.find({
         _id: { $in: [...new Set(recent.map((n) => String(n.relatedRequest)).filter((id) => id !== "undefined" && id !== "null"))] },
         status: { $in: ACTIVE },
       })
-        .select("_id")
+        .select("matchedDonors.donor matchedDonors.response")
         .lean()
-    ).map((r) => String(r._id))
+    ).map((r) => [String(r._id), r])
   );
-  const recentlyNotified = new Set(
-    recent.filter((n) => !n.relatedRequest || liveIds.has(String(n.relatedRequest))).map((n) => String(n.user))
-  );
+  const stillBusy = (n) => {
+    if (!n.relatedRequest) return true;
+    const r = live.get(String(n.relatedRequest));
+    if (!r) return false;
+    const mine = r.matchedDonors?.find((m) => String(m.donor) === donorOfUser.get(String(n.user)));
+    return mine?.response !== "cancelled";
+  };
+  const recentlyNotified = new Set(recent.filter(stillBusy).map((n) => String(n.user)));
   const eligible = fresh.filter((m) => !recentlyNotified.has(String(m.donor.user._id)));
 
   const room = Math.max(MAX_NOTIFIED_PER_REQUEST - already.size, 0);
