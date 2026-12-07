@@ -2,23 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
-  Building2, Droplet, Clock, AlertTriangle, PackagePlus, ExternalLink, Users, ClipboardList, HeartHandshake,
+  Building2, Droplet, Clock, AlertTriangle, PackagePlus, ExternalLink, Users, ClipboardList, HeartHandshake, Lock,
 } from "lucide-react";
-import { getMyBank, updateBank, listStaff, listBankDonations } from "../../services/banks";
+import { getMyBank, updateBank, listStaff } from "../../services/banks";
 import { listRequests } from "../../services/requests";
 import { normalizeBank, normalizeStock, LOW_STOCK } from "../../utils/banks";
 import { normalizeRequest, URGENCY, COMPONENT_LABEL, timeLeft } from "../../utils/requests";
 import { parseError } from "../../utils/errors";
-import { formatDate } from "../../utils/donors";
 import StockGrid from "../../components/StockGrid";
 import BankForm from "../../components/BankForm";
 import Spinner from "../../components/Spinner";
-import Pagination from "../../components/Pagination";
-import RecordDonationForm from "../../components/RecordDonationForm";
+import BankDonors from "../../components/bank/BankDonors";
+import BankDonationRecords from "../../components/bank/BankDonationRecords";
 
 const TABS = [
   { key: "overview", label: "Overview" },
-  { key: "donations", label: "Donations" },
+  { key: "donors", label: "Donors" },
+  { key: "records", label: "Donation records" },
   { key: "requests", label: "Nearby requests" },
   { key: "profile", label: "Bank profile" },
   { key: "staff", label: "Staff" },
@@ -124,8 +124,8 @@ export default function BankPortal() {
           <Clock size={18} className="mt-0.5 shrink-0" />
           <span>
             <strong>Waiting for approval.</strong> Your blood bank is hidden from the public until an
-            administrator approves it. You can fill in your profile now; managing stock and recording
-            donations unlock once your blood bank is verified.
+            administrator approves it. You can fill in your profile now; managing stock and your donor list
+            unlock once your blood bank is verified.
           </span>
         </div>
       )}
@@ -180,7 +180,24 @@ export default function BankPortal() {
         </div>
       )}
 
-      {tab === "donations" && <Donations bankId={bank.id} onRecorded={load} canRecord={isApproved} />}
+      {(tab === "donors" || tab === "records") && !isApproved && (
+        <p className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          You can keep a donor list and record their donations once an administrator approves your blood bank.
+        </p>
+      )}
+      {tab === "donors" && isApproved && <BankDonors bankId={bank.id} bankName={bank.name} onStockChanged={load} />}
+      {tab === "records" && isApproved && (
+        <section className="mt-6 rounded-2xl bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-2 text-brand-blue">
+            <HeartHandshake size={20} />
+            <h2 className="font-semibold">Donation records</h2>
+          </div>
+          <p className="mt-1 mb-2 flex items-center gap-1.5 text-sm text-gray-500">
+            <Lock size={14} className="shrink-0" /> Donations of your own donors, newest first. Only your staff can see these.
+          </p>
+          <BankDonationRecords bankId={bank.id} onChanged={load} />
+        </section>
+      )}
 
       {tab === "requests" && <NearbyRequests district={bank.district} stock={stock} />}
 
@@ -210,86 +227,6 @@ export default function BankPortal() {
       )}
 
       {tab === "staff" && <StaffList bankId={bank.id} />}
-    </div>
-  );
-}
-
-function Donations({ bankId, onRecorded, canRecord }) {
-  const [page, setPage] = useState(1);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [res, setRes] = useState({ status: "loading", donations: [], pages: 1, error: null });
-
-  useEffect(() => {
-    let cancelled = false;
-    listBankDonations(bankId, { page, limit: 20 })
-      .then((data) => {
-        if (!cancelled) {
-          setRes({ status: "ready", donations: data.donations || [], pages: data.pages || 1, error: null });
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setRes({ status: "error", donations: [], pages: 1, error: err });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [bankId, page, refreshKey]);
-
-  const handleRecorded = () => {
-    setPage(1);
-    setRefreshKey((k) => k + 1);
-    onRecorded(); // the new batch changes the stock numbers
-  };
-
-  return (
-    <div className="mt-6 space-y-6">
-      {canRecord ? (
-        <RecordDonationForm bankId={bankId} onRecorded={handleRecorded} />
-      ) : (
-        <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          You can record donations once an administrator approves your blood bank.
-        </p>
-      )}
-
-      <section className="rounded-2xl bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-2 text-brand-blue">
-          <HeartHandshake size={20} />
-          <h2 className="font-semibold">Recent donations</h2>
-        </div>
-
-        {res.status === "loading" && <Spinner className="py-6" />}
-        {res.status === "error" && <p className="mt-4 text-sm text-red-600">{parseError(res.error).message}</p>}
-        {res.status === "ready" && res.donations.length === 0 && (
-          <p className="mt-3 text-sm text-gray-500">No donations recorded at this bank yet.</p>
-        )}
-        {res.status === "ready" && res.donations.length > 0 && (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500">
-                <tr>
-                  <th className="py-2 pr-4 font-semibold">Date</th>
-                  <th className="py-2 pr-4 font-semibold">Donor</th>
-                  <th className="py-2 pr-4 font-semibold">Group</th>
-                  <th className="py-2 pr-4 font-semibold">Phone</th>
-                  <th className="py-2 font-semibold">Units</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {res.donations.map((d) => (
-                  <tr key={d.id}>
-                    <td className="whitespace-nowrap py-3 pr-4 text-gray-600">{formatDate(d.donatedAt)}</td>
-                    <td className="py-3 pr-4 font-medium text-gray-800">{d.donorName}</td>
-                    <td className="py-3 pr-4 font-bold text-brand-red">{d.bloodGroup}</td>
-                    <td className="whitespace-nowrap py-3 pr-4 text-gray-600">{d.phone}</td>
-                    <td className="py-3 text-gray-800">{d.units}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {res.status === "ready" && <Pagination page={page} pages={res.pages} onChange={setPage} />}
-      </section>
     </div>
   );
 }

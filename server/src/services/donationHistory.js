@@ -1,7 +1,7 @@
 // server/src/services/donationHistory.js
 //
 // One donor's donation history, from three sources (models/Donation.js `source`):
-//   bank    – recorded by verified blood bank staff (donationController.recordDonation)
+//   bank    – recorded by blood bank staff for an app user (no longer created; older records still show)
 //   request – confirmed by the requester the donor gave blood to (requestDonationController)
 //   self    – the donor typed a "last donation date" on their profile
 // Every source moves DonorProfile.lastDonationDate forward, which is what resets eligibility.

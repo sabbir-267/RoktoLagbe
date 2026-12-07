@@ -98,8 +98,8 @@ const run = async () => {
   check("staff can issue units (200)", issue.status === 200, `status ${issue.status}`);
   const reserve = await api("PATCH", `/api/banks/${approved}/inventory/${batchId}`, staff.token, { status: "reserved" });
   check("staff can change batch status (200)", reserve.status === 200, `status ${reserve.status}`);
-  const lookup = await api("GET", `/api/banks/${approved}/donors/lookup?phone=${donor.phone}`, staff.token);
-  check("staff can look up a donor (not 403)", lookup.status !== 403, `status ${lookup.status}`);
+  const donors = await api("GET", `/api/banks/${approved}/donors`, staff.token);
+  check("staff can see their bank's donor list (200)", donors.status === 200, `status ${donors.status}`);
 
   console.log("\n— Admins cannot change stock —");
   const aAdd = await api("POST", `/api/banks/${approved}/inventory`, admin.token, batch);
@@ -109,10 +109,12 @@ const run = async () => {
   check("admin cannot issue units (403)", aIssue.status === 403, `status ${aIssue.status}`);
   const aStatus = await api("PATCH", `/api/banks/${approved}/inventory/${batchId}`, admin.token, { status: "expired" });
   check("admin cannot change batch status (403)", aStatus.status === 403, `status ${aStatus.status}`);
-  const aDon = await api("POST", `/api/banks/${approved}/donations`, admin.token, { phone: donor.phone });
-  check("admin cannot record a donation (403)", aDon.status === 403, `status ${aDon.status}`);
-  const aLookup = await api("GET", `/api/banks/${approved}/donors/lookup?phone=${donor.phone}`, admin.token);
-  check("admin cannot use donor lookup (403)", aLookup.status === 403, `status ${aLookup.status}`);
+  const aDon = await api("POST", `/api/banks/${approved}/donors`, admin.token, { name: "Someone", bloodGroup: "A+", phone: donor.phone });
+  check("admin cannot add to a bank's donor list (403)", aDon.status === 403, `status ${aDon.status}`);
+  const aList2 = await api("GET", `/api/banks/${approved}/donors`, admin.token);
+  check("admin cannot see a bank's donor list (403)", aList2.status === 403, `status ${aList2.status}`);
+  const oldRoute = await api("POST", `/api/banks/${approved}/donations`, staff.token, { phone: donor.phone });
+  check("staff can no longer record an app user's donation by phone (404)", oldRoute.status === 404, `status ${oldRoute.status}`);
   const aList = await api("GET", `/api/banks/${approved}/inventory`, admin.token);
   check("admin can still view the inventory (200)", aList.status === 200, `status ${aList.status}`);
   const aEdit = await api("PATCH", `/api/banks/${approved}`, admin.token, { openingHours: "9am-5pm" });
@@ -124,8 +126,8 @@ const run = async () => {
   const pAdd = await api("POST", `/api/banks/${pending}/inventory`, pendingStaff.token, batch);
   check("staff of an unapproved bank cannot add a batch (403)", pAdd.status === 403, `status ${pAdd.status}`);
   check("  told to wait for approval", /waiting for admin approval/.test(pAdd.data?.message || ""), pAdd.data?.message);
-  const pDon = await api("POST", `/api/banks/${pending}/donations`, pendingStaff.token, { phone: donor.phone });
-  check("staff of an unapproved bank cannot record a donation (403)", pDon.status === 403, `status ${pDon.status}`);
+  const pDon = await api("POST", `/api/banks/${pending}/donors`, pendingStaff.token, { name: "Someone", bloodGroup: "A+", phone: donor.phone });
+  check("staff of an unapproved bank cannot keep a donor list yet (403)", pDon.status === 403, `status ${pDon.status}`);
   const pEdit = await api("PATCH", `/api/banks/${pending}`, pendingStaff.token, { openingHours: "24/7" });
   check("staff of an unapproved bank can still fill in the profile (200)", pEdit.status === 200, `status ${pEdit.status}`);
   const xAdd = await api("POST", `/api/banks/${pending}/inventory`, staff.token, batch);

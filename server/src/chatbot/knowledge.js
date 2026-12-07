@@ -861,8 +861,8 @@ export default [
       "how to update stock as blood bank staff", "blood bank approval koto din", "hospital blood bank partner hote chai",
     ],
     answer: {
-      en: "Log in (with a phone number on your account) and open **Register a blood bank**. Fill in the bank's details and licence number. An **admin reviews and approves** it.\n\nOnce approved, use the **Bank portal** to update live stock, see nearby requests and record donations.",
-      bn: "লগ ইন করুন (অ্যাকাউন্টে ফোন নম্বর থাকতে হবে) এবং **ব্লাড ব্যাংক নিবন্ধন** খুলুন। ব্যাংকের তথ্য ও লাইসেন্স নম্বর দিন। একজন **অ্যাডমিন যাচাই করে অনুমোদন** দেবেন।\n\nঅনুমোদনের পর **ব্যাংক পোর্টাল** থেকে মজুদ আপডেট, কাছের অনুরোধ দেখা এবং রক্তদান রেকর্ড করতে পারবেন।",
+      en: "Log in (with a phone number on your account) and open **Register a blood bank**. Fill in the bank's details and licence number. An **admin reviews and approves** it.\n\nOnce approved, use the **Bank portal** to update live stock, see nearby requests, keep your own **donor list** and record those donors' donations. Only your bank's staff can see the donor list; everyone else sees only your stock.",
+      bn: "লগ ইন করুন (অ্যাকাউন্টে ফোন নম্বর থাকতে হবে) এবং **ব্লাড ব্যাংক নিবন্ধন** খুলুন। ব্যাংকের তথ্য ও লাইসেন্স নম্বর দিন। একজন **অ্যাডমিন যাচাই করে অনুমোদন** দেবেন।\n\nঅনুমোদনের পর **ব্যাংক পোর্টাল** থেকে মজুদ আপডেট, কাছের অনুরোধ দেখা, নিজস্ব **রক্তদাতা তালিকা** রাখা এবং সেই রক্তদাতাদের রক্তদান রেকর্ড করতে পারবেন। রক্তদাতা তালিকা শুধু আপনার ব্যাংকের কর্মীরা দেখতে পান; অন্যরা শুধু মজুদ দেখেন।",
     },
     links: [link("/bank-portal/register", "Register a blood bank", "ব্লাড ব্যাংক নিবন্ধন")],
     chip: { en: "Register a blood bank", bn: "ব্লাড ব্যাংক নিবন্ধন" },
@@ -911,8 +911,8 @@ export default [
       "pending verification donation", "I donated at a hospital not on the site", "koybar rokto diyechi dekhbo kivabe",
     ],
     answer: {
-      en: "Your **Donation history** is on the **Dashboard**. When you donate at a **partner blood bank**, the staff record it and it shows as **Verified** (or Pending until they confirm). Verified donations count for the leaderboard.\n\nDonated somewhere else? Update your **last donation date** in your donor profile so your eligibility stays correct.",
-      bn: "আপনার **রক্তদানের ইতিহাস** **ড্যাশবোর্ডে** আছে। **সহযোগী ব্লাড ব্যাংকে** রক্ত দিলে কর্মীরা তা রেকর্ড করেন এবং **যাচাইকৃত** দেখায় (নিশ্চিত না হওয়া পর্যন্ত অপেক্ষমাণ)। যাচাইকৃত রক্তদান লিডারবোর্ডে গোনা হয়।\n\nঅন্য কোথাও দিলে রক্তদাতা প্রোফাইলে **শেষ রক্তদানের তারিখ** আপডেট করুন, যাতে যোগ্যতা ঠিক থাকে।",
+      en: "Your **Donation history** is on the **Dashboard**. When you donate through a **blood request**, it is recorded once both you and the requester confirm it, and it counts for the leaderboard.\n\nDonated somewhere else? Update your **last donation date** in your donor profile so your eligibility stays correct.",
+      bn: "আপনার **রক্তদানের ইতিহাস** **ড্যাশবোর্ডে** আছে। **রক্তের অনুরোধের** মাধ্যমে রক্ত দিলে আপনি ও অনুরোধকারী দুজনে নিশ্চিত করার পর তা রেকর্ড হয় এবং লিডারবোর্ডে গোনা হয়।\n\nঅন্য কোথাও দিলে রক্তদাতা প্রোফাইলে **শেষ রক্তদানের তারিখ** আপডেট করুন, যাতে যোগ্যতা ঠিক থাকে।",
     },
     links: [link("/dashboard", "Open dashboard", "ড্যাশবোর্ড খুলুন")],
     chip: { en: "My donation history", bn: "আমার রক্তদানের ইতিহাস" },
@@ -928,8 +928,8 @@ export default [
       "first drop badge mane", "ranking of donors",
     ],
     answer: {
-      en: "The **donor leaderboard** ranks donors by donations recorded by partner blood banks, for **this month, this year or all time**.\n\nBadges: **First drop** (1), **Regular donor** (3), **Bronze hero** (5), **Silver hero** (10), **Gold hero** (25).\n\nYou can hide yourself in your donor profile; phone numbers are never shown.",
-      bn: "**রক্তদাতা লিডারবোর্ড** সহযোগী ব্লাড ব্যাংকে রেকর্ড হওয়া রক্তদানের ভিত্তিতে র‍্যাংক করে, **এই মাস, এই বছর বা সর্বকালের** জন্য।\n\nব্যাজ: **প্রথম ফোঁটা** (১), **নিয়মিত রক্তদাতা** (৩), **ব্রোঞ্জ হিরো** (৫), **সিলভার হিরো** (১০), **গোল্ড হিরো** (২৫)।\n\nরক্তদাতা প্রোফাইল থেকে নিজেকে লুকাতে পারেন; ফোন নম্বর কখনো দেখানো হয় না।",
+      en: "The **donor leaderboard** ranks donors by confirmed donations, for **this month, this year or all time**.\n\nBadges: **First drop** (1), **Regular donor** (3), **Bronze hero** (5), **Silver hero** (10), **Gold hero** (25).\n\nYou can hide yourself in your donor profile; phone numbers are never shown.",
+      bn: "**রক্তদাতা লিডারবোর্ড** নিশ্চিত হওয়া রক্তদানের ভিত্তিতে র‍্যাংক করে, **এই মাস, এই বছর বা সর্বকালের** জন্য।\n\nব্যাজ: **প্রথম ফোঁটা** (১), **নিয়মিত রক্তদাতা** (৩), **ব্রোঞ্জ হিরো** (৫), **সিলভার হিরো** (১০), **গোল্ড হিরো** (২৫)।\n\nরক্তদাতা প্রোফাইল থেকে নিজেকে লুকাতে পারেন; ফোন নম্বর কখনো দেখানো হয় না।",
     },
     links: [link("/leaderboard", "Leaderboard", "লিডারবোর্ড")],
     chip: { en: "Leaderboard and badges", bn: "লিডারবোর্ড ও ব্যাজ" },

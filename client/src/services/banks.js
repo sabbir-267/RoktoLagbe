@@ -21,11 +21,39 @@ export const assignStaff = (id, phone) => api.post(`/banks/${id}/staff`, { phone
 // Admin only
 export const removeStaff = (id, userId) => api.delete(`/banks/${id}/staff/${userId}`).then((r) => r.data);
 
-// ---------- Donations (bank staff) ----------
-export const lookupDonor = (id, phone) =>
-  api.get(`/banks/${id}/donors/lookup`, { params: { phone } }).then((r) => r.data);
+// ---------- The bank's own donor list (this bank's staff only) ----------
+export const listBankDonors = (id, params) => api.get(`/banks/${id}/donors`, { params }).then((r) => r.data);
 
-export const recordDonation = (id, payload) => api.post(`/banks/${id}/donations`, payload).then((r) => r.data);
+export const addBankDonor = (id, payload) => api.post(`/banks/${id}/donors`, payload).then((r) => r.data);
 
-export const listBankDonations = (id, params) =>
-  api.get(`/banks/${id}/donations`, { params }).then((r) => r.data);
+export const updateBankDonor = (id, donorId, payload) =>
+  api.patch(`/banks/${id}/donors/${donorId}`, payload).then((r) => r.data);
+
+export const removeBankDonor = (id, donorId) => api.delete(`/banks/${id}/donors/${donorId}`).then((r) => r.data);
+
+// ---------- Donation records of those donors ----------
+export const listBankDonorDonations = (id, params) =>
+  api.get(`/banks/${id}/donor-donations`, { params }).then((r) => r.data);
+
+// payload: { donor, donatedAt, place, addToStock }
+export const recordBankDonorDonation = (id, payload) =>
+  api.post(`/banks/${id}/donor-donations`, payload).then((r) => r.data);
+
+// payload: { donatedAt, place }   Correct a past record
+export const updateBankDonorDonation = (id, recordId, payload) =>
+  api.patch(`/banks/${id}/donor-donations/${recordId}`, payload).then((r) => r.data);
+
+export const removeBankDonorDonation = (id, recordId) =>
+  api.delete(`/banks/${id}/donor-donations/${recordId}`).then((r) => r.data);
+
+export const uploadBankDonationPhoto = (id, recordId, blob) =>
+  api
+    .put(`/banks/${id}/donor-donations/${recordId}/photo`, blob, { headers: { "Content-Type": blob.type } })
+    .then((r) => r.data);
+
+export const removeBankDonationPhoto = (id, recordId) =>
+  api.delete(`/banks/${id}/donor-donations/${recordId}/photo`).then((r) => r.data);
+
+// The picture needs the login token, so it is fetched as a Blob rather than used as a plain <img src>
+export const fetchBankDonationPhoto = (id, recordId) =>
+  api.get(`/banks/${id}/donor-donations/${recordId}/photo`, { responseType: "blob" }).then((r) => r.data);

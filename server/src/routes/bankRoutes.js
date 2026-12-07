@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { body, param, query } from "express-validator";
 import {
   createBank, listBanks, getBank, updateBank, listStaff, assignStaff, removeStaff, applyForBank, getMyBank,
@@ -6,9 +6,13 @@ import {
 import {
   getStock, addBatch, listBatches, issueUnits, setBatchStatus,
 } from "../controllers/inventoryController.js";
-import { recordDonation, listBankDonations, lookupDonor } from "../controllers/donationController.js";
+import {
+  listBankDonors, addBankDonor, updateBankDonor, removeBankDonor,
+  listBankDonorDonations, recordBankDonorDonation, updateBankDonorDonation, removeBankDonorDonation,
+  uploadBankDonationPhoto, removeBankDonationPhoto, getBankDonationPhoto, DONATION_PHOTO_MAX_BYTES,
+} from "../controllers/bankDonorController.js";
 import { protect, optionalAuth, authorize, requirePhone } from "../middleware/auth.js";
-import { requireBankAccess, requireVerifiedBankStaff } from "../middleware/bankAccess.js";
+import { requireBankAccess, requireVerifiedBankStaff, requireOwnBankStaff } from "../middleware/bankAccess.js";
 import { validate } from "../middleware/validate.js";
 import { BLOOD_GROUPS, normalizeBloodGroup } from "../utils/bloodGroup.js";
 import { COMPONENTS } from "../utils/shelfLife.js";
@@ -81,37 +85,57 @@ const staffRules = [
     .withMessage("Enter a valid Bangladeshi mobile number"),
 ];
 
-const DONATION_BACKDATE_DAYS = 30;
-
-const donationRules = [
-  ...staffRules,
-  body("donatedAt")
-    .optional({ values: "falsy" })
-    .isISO8601().withMessage("Invalid donation date").bail()
-    .custom((v) => new Date(v) <= new Date()).withMessage("Donation date cannot be in the future").bail()
-    .custom((v) => {
-      // Whole days, so a date-only value from 30 days ago still passes
-      const cutoff = new Date(Date.now() - DONATION_BACKDATE_DAYS * 24 * 60 * 60 * 1000);
-      cutoff.setUTCHours(0, 0, 0, 0);
-      return new Date(v) >= cutoff;
-    })
-    .withMessage(`Donation date cannot be more than ${DONATION_BACKDATE_DAYS} days ago`),
-  body("units").optional().isInt({ min: 1, max: 2 }).withMessage("Units must be 1 or 2").toInt(),
-  body("addToStock").optional().isBoolean().withMessage("addToStock must be true or false").toBoolean(),
-  body("component").optional().isIn(COMPONENTS).withMessage(`Component must be one of: ${COMPONENTS.join(", ")}`),
-];
-
-const lookupRules = [
-  query("phone")
+const mobileRule = (chain) =>
+  chain
     .isString().withMessage("Phone number is required").bail()
     .custom((v) => /^01[3-9]\d{8}$/.test(normalizePhone(v)))
-    .withMessage("Enter a valid Bangladeshi mobile number"),
-];
+    .withMessage("Enter a valid Bangladeshi mobile number");
 
-const pageRules = [
+const donorFields = (isCreate) => {
+  const opt = (chain) => (isCreate ? chain : chain.optional());
+  return [
+    opt(body("name")).isString().withMessage("Name is required").bail()
+      .trim().isLength({ min: 2, max: 80 }).withMessage("Name must be 2-80 characters"),
+    opt(body("bloodGroup")).custom(isBloodGroup).withMessage("Invalid blood group"),
+    mobileRule(opt(body("phone"))),
+  ];
+};
+
+const donorIdRule = param("donorId").isMongoId().withMessage("Invalid donor id");
+const recordIdRule = param("recordId").isMongoId().withMessage("Invalid record id");
+
+const donorListRules = [
+  query("q").optional().isString().bail().isLength({ max: 80 }),
+  query("bloodGroup").optional().isString().bail().custom(isBloodGroup).withMessage("Invalid blood group"),
   query("page").optional().isInt({ min: 1 }),
   query("limit").optional().isInt({ min: 1, max: 100 }),
 ];
+
+const dateRule = (chain) =>
+  chain
+    .isISO8601().withMessage("Enter the date of donation").bail()
+    // A plain date ("2026-12-08") is midnight UTC, which is still "today" in Bangladesh (UTC+6)
+    // for the first hours of the day, so allow up to a day of time-zone slack
+    .custom((v) => new Date(v).getTime() <= Date.now() + 24 * 60 * 60 * 1000)
+    .withMessage("Donation date cannot be in the future");
+const placeRule = () =>
+  body("place").optional({ values: "falsy" }).isString().bail().trim()
+    .isLength({ max: 160 }).withMessage("Place is too long");
+
+const recordRules = [
+  body("donor").isMongoId().withMessage("Choose a donor from your list"),
+  dateRule(body("donatedAt").exists().withMessage("Enter the date of donation").bail()),
+  placeRule(),
+  body("addToStock").optional().isBoolean().withMessage("addToStock must be true or false").toBoolean(),
+];
+
+const recordListRules = [
+  query("donor").optional().isMongoId().withMessage("Invalid donor id"),
+  query("page").optional().isInt({ min: 1 }),
+  query("limit").optional().isInt({ min: 1, max: 100 }),
+];
+
+const photoBody = express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: DONATION_PHOTO_MAX_BYTES });
 
 // Banks
 router.get("/", optionalAuth, listRules, validate, listBanks);
@@ -146,9 +170,22 @@ router.patch(
   setBatchStatus
 );
 
-// Donations
-router.get("/:id/donors/lookup", protect, ...checkId, requireVerifiedBankStaff, lookupRules, validate, lookupDonor);
-router.get("/:id/donations", protect, ...checkId, requireBankAccess, pageRules, validate, listBankDonations);
-router.post("/:id/donations", protect, ...checkId, requireVerifiedBankStaff, donationRules, validate, recordDonation);
+// The bank's own donor list and their donation records: only this bank's staff (not admins, not the public)
+const own = [protect, ...checkId, requireOwnBankStaff];
+router.get("/:id/donors", ...own, donorListRules, validate, listBankDonors);
+router.post("/:id/donors", ...own, donorFields(true), validate, addBankDonor);
+router.patch("/:id/donors/:donorId", ...own, donorIdRule, donorFields(false), validate, updateBankDonor);
+router.delete("/:id/donors/:donorId", ...own, donorIdRule, validate, removeBankDonor);
+
+router.get("/:id/donor-donations", ...own, recordListRules, validate, listBankDonorDonations);
+router.post("/:id/donor-donations", ...own, recordRules, validate, recordBankDonorDonation);
+router.patch(
+  "/:id/donor-donations/:recordId",
+  ...own, recordIdRule, dateRule(body("donatedAt").optional()), placeRule(), validate, updateBankDonorDonation
+);
+router.delete("/:id/donor-donations/:recordId", ...own, recordIdRule, validate, removeBankDonorDonation);
+router.get("/:id/donor-donations/:recordId/photo", ...own, recordIdRule, validate, getBankDonationPhoto);
+router.put("/:id/donor-donations/:recordId/photo", ...own, recordIdRule, validate, photoBody, uploadBankDonationPhoto);
+router.delete("/:id/donor-donations/:recordId/photo", ...own, recordIdRule, validate, removeBankDonationPhoto);
 
 export default router;

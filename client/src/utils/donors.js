@@ -66,3 +66,8 @@ export function normalizeDonor(raw) {
     eligible: raw.isEligible ?? true,
   };
 }
+// 1 -> "1st", 2 -> "2nd", 130 -> "130th", 112 -> "112th"
+export function ordinal(n) {
+  const v = n % 100;
+  return n + (v >= 11 && v <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+}

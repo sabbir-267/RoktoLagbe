@@ -220,22 +220,6 @@ const run = async () => {
   const boardLegacy = await api("GET", "/api/donors/leaderboard?period=all&limit=100");
   check("self-reported dates don't put anyone on the board", !boardLegacy.data?.leaders?.some((l) => String(l.donorId) === donorA.profileId));
 
-  console.log("\n— Blood bank records —");
-  const bank = await BloodBank.create({ name: `ZZ DonHist Bank ${RUN}`, phone: "01700000000", district: "Dhaka", isApproved: true });
-  created.bankIds.push(bank._id);
-  const staff = await makeUser("Staff", { role: "bank_staff", bloodBank: bank._id });
-  const dup = await api("POST", `/api/banks/${bank._id}/donations`, staff.token, { phone: donorB.phone, addToStock: false });
-  check("bank can't record a donation already confirmed by the requester (409)", dup.status === 409, `status ${dup.status}`);
-
-  const donorC = await makeDonor("DonorC");
-  await api("PUT", "/api/donors/me", donorC.token, { bloodGroup: "O+", dateOfBirth: "1998-05-10", district: "Dhaka", lastDonationDate: today });
-  const bc = await api("POST", `/api/banks/${bank._id}/donations`, staff.token, { phone: donorC.phone, addToStock: false });
-  check("bank records a donation the donor had self-reported (201)", bc.status === 201, `status ${bc.status} ${JSON.stringify(bc.data)}`);
-  const rowsC = await Donation.find({ donor: donorC.profileId }).lean();
-  check("the bank record replaced the self entry", rowsC.length === 1 && rowsC[0].source === "bank", JSON.stringify(rowsC.map((r) => r.source)));
-  const pc = await profile(donorC);
-  check("bank donation reset the date and counted once", sameDay(pc.lastDonationDate, new Date()) && pc.totalDonations === 1, `${pc.lastDonationDate} total ${pc.totalDonations}`);
-
   console.log("\n— Marking a request fulfilled confirms for the requester —");
   const donorE = await makeDonor("DonorE", new Date(Date.now() - 300 * DAY));
   const donorF = await makeDonor("DonorF");

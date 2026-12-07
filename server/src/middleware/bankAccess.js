@@ -34,3 +34,22 @@ export const requireVerifiedBankStaff = async (req, res, next) => {
     next(err);
   }
 };
+
+// The bank's own donor list and its donation records: only staff of THIS bank, once it is approved.
+// Admins and other users can't see these (they only see the public stock).
+export const requireOwnBankStaff = async (req, res, next) => {
+  try {
+    const { user } = req;
+    if (!isOwnStaff(user, req.params.id)) {
+      throw new ApiError(403, "Only this blood bank's staff can see its donors");
+    }
+    const bank = await BloodBank.findById(req.params.id).select("isApproved").lean();
+    if (!bank) throw new ApiError(404, "Blood bank not found");
+    if (!bank.isApproved) {
+      throw new ApiError(403, "Your blood bank is waiting for admin approval. You can keep a donor list once it is verified.");
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
