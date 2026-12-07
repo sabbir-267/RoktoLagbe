@@ -7,6 +7,7 @@ import {
 import { parseRequestText } from "../controllers/parseController.js";
 import { getMatches, notifyMatches, respondToRequest, getResponses } from "../controllers/matchController.js";
 import { tripAction, updateTripLocation, getTrips } from "../controllers/tripController.js";
+import { bookRide, cancelRide, getRides, RIDE_PROVIDERS } from "../controllers/rideController.js";
 import { confirmDonation, undoDonation } from "../controllers/requestDonationController.js";
 import { protect, optionalAuth, requirePhone } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -55,6 +56,17 @@ const tripLocationLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: "Too many location updates. Please slow down." },
+});
+
+// Booking a ride notifies the other person, so it is limited per user.
+// Set RIDE_BOOK_LIMIT=1000 in .env for development/tests.
+const rideLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: Number(process.env.RIDE_BOOK_LIMIT) || 30,
+  keyGenerator: (req) => String(req.user._id), // must run after protect
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many ride changes. Please try again later." },
 });
 
 const fields = (isCreate) => {
@@ -147,6 +159,32 @@ const tripLocationRules = [
     .isFloat({ min: 0, max: 5000 }).withMessage("accuracy must be 0-5000 metres"),
 ];
 
+const optText = (name, max, label) =>
+  body(name).optional({ values: "null" })
+    .isString().withMessage(`${label} must be text`).bail()
+    .trim().isLength({ max }).withMessage(`${label} must be at most ${max} characters`);
+
+const rideDonorRule = param("donorId")
+  .custom((v) => v === "me" || /^[a-f\d]{24}$/i.test(v))
+  .withMessage("Invalid donor id");
+
+const rideRules = [
+  body("provider").isIn(RIDE_PROVIDERS).withMessage("provider must be uber, pathao or other"),
+  optText("driverName", 60, "Driver name"),
+  body("driverPhone").optional({ values: "falsy" })
+    .isString().withMessage("Invalid driver phone").bail()
+    .trim().matches(/^\+?[0-9][0-9 -]{5,18}$/).withMessage("Invalid driver phone"),
+  optText("vehicle", 80, "Vehicle"),
+  optText("pickupAddress", 200, "Pickup address"),
+  optText("note", 300, "Note"),
+  body("pickupAt").optional({ values: "falsy" })
+    .isISO8601().withMessage("Invalid pickup time").bail()
+    .custom((v) => {
+      const t = new Date(v).getTime();
+      return t > Date.now() - DAY && t < Date.now() + 7 * DAY;
+    }).withMessage("Pickup time must be within the next 7 days"),
+];
+
 const respondRules = [body("response").isIn(["accepted", "declined"]).withMessage("response must be accepted or declined")];
 
 // Fixed paths (/mine, /parse) must stay above the /:id routes
@@ -174,6 +212,11 @@ router.post("/:id/respond", protect, idRule, respondRules, validate, respondToRe
 router.post("/:id/trip", protect, idRule, tripActionRules, validate, tripAction);
 router.put("/:id/trip/location", protect, tripLocationLimiter, idRule, tripLocationRules, validate, updateTripLocation);
 router.get("/:id/trips", protect, idRule, validate, getTrips);
+
+// Book a Ride (docs/book-a-ride.md): :donorId is a donor profile id (requester) or "me" (donor)
+router.get("/:id/rides", protect, idRule, validate, getRides);
+router.put("/:id/rides/:donorId", protect, rideLimiter, idRule, rideDonorRule, rideRules, validate, bookRide);
+router.delete("/:id/rides/:donorId", protect, rideLimiter, idRule, rideDonorRule, validate, cancelRide);
 
 // The requester confirms a donor actually gave blood (resets their last donation date)
 const donorIdRule = param("donorId").isMongoId().withMessage("Invalid donor id");

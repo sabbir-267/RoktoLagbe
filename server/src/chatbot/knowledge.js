@@ -777,8 +777,8 @@ export default [
       "how are donors matched to requests",
     ],
     answer: {
-      en: "After posting, open your request and tap **Notify matching donors**. We alert donors whose blood group is **compatible**, who are **available and eligible**, and who live near the hospital.\n\nThere's a limit per request. If it says no new donors, try again later or widen your search on **Find donors**.",
-      bn: "পোস্ট করার পর আপনার অনুরোধ খুলে **উপযুক্ত রক্তদাতাদের জানান** চাপুন। যাঁদের রক্তের গ্রুপ **মিলে যায়**, যাঁরা **প্রস্তুত ও যোগ্য** এবং হাসপাতালের কাছে থাকেন, তাঁদের বিজ্ঞপ্তি পাঠানো হয়।\n\nপ্রতি অনুরোধে একটি সীমা আছে। নতুন রক্তদাতা না থাকলে পরে আবার চেষ্টা করুন বা **রক্তদাতা খুঁজুন** পেজে খুঁজুন।",
+      en: "After posting, open your request and tap **Notify matching donors**. We alert donors with **exactly the same blood group** (an O+ request goes to O+ donors only), who are **available and eligible**, and who live near the hospital.\n\nThere's a limit per request. If it says no new donors, try again later or widen your search on **Find donors**.",
+      bn: "পোস্ট করার পর আপনার অনুরোধ খুলে **উপযুক্ত রক্তদাতাদের জানান** চাপুন। যাঁদের রক্তের গ্রুপ **হুবহু একই** (যেমন O+ অনুরোধ শুধু O+ রক্তদাতারা পান), যাঁরা **প্রস্তুত ও যোগ্য** এবং হাসপাতালের কাছে থাকেন, তাঁদের বিজ্ঞপ্তি পাঠানো হয়।\n\nপ্রতি অনুরোধে একটি সীমা আছে। নতুন রক্তদাতা না থাকলে পরে আবার চেষ্টা করুন বা **রক্তদাতা খুঁজুন** পেজে খুঁজুন।",
     },
     chip: { en: "How does matching work?", bn: "ম্যাচিং কীভাবে কাজ করে?" },
     follow: ["post_request", "find_donors_tips", "notifications"],

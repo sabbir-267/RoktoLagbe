@@ -26,6 +26,7 @@ const SUITES = [
   { name: "Security (live)", script: "test:security", live: true },
   { name: "Ask a doctor (live)", script: "test:consult", live: true },
   { name: "Live trip tracking (live)", script: "test:trip", live: true },
+  { name: "Book a Ride (live)", script: "test:ride", live: true },
   { name: "AI parsing (live)", script: "test:parser:live", live: true, needsAi: true },
 ];
 

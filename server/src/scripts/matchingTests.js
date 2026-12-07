@@ -88,11 +88,12 @@ const run = async () => {
   const requester = await makeUser("Match Requester");
   const outsider = await makeUser("Match Outsider"); // no donor profile
   const d1 = await makeUser("Donor One"); // A+, verified, near, phone visible
-  const d2 = await makeUser("Donor Two"); // O-, compatible
+  const d2 = await makeUser("Donor Two"); // A+, not verified, no location
   const d3 = await makeUser("Donor Three"); // A+ but donated 30 days ago
   const d4 = await makeUser("Donor Four"); // A+ but unavailable
   const d5 = await makeUser("Donor Five"); // A+ in another district
-  const d6 = await makeUser("Donor Six"); // B+, not compatible
+  const d6 = await makeUser("Donor Six"); // B+, different group
+  const d7 = await makeUser("Donor Seven"); // O-: medically compatible with A+, but only exact groups are matched
 
   const profile = (extra = {}) => ({
     bloodGroup: "A+",
@@ -110,11 +111,12 @@ const run = async () => {
 
   await makeDonor(requester); // the requester is also a donor: must never match their own request
   await makeDonor(d1, { allowPhoneVisible: true, ...SAVAR });
-  await makeDonor(d2, { bloodGroup: "O-" });
+  await makeDonor(d2);
   await makeDonor(d3, { lastDonationDate: new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10) });
   await makeDonor(d4);
   await makeDonor(d5, { district: otherDistrict, ...SAVAR });
   await makeDonor(d6, { bloodGroup: "B+" });
+  await makeDonor(d7, { bloodGroup: "O-" });
 
   const verify = await api("PATCH", `/api/donors/${d1.donorId}/verify`, admin, {});
   if (verify.status !== 200) throw new Error(`Could not verify Donor One: ${JSON.stringify(verify.data)}`);
@@ -158,22 +160,23 @@ const run = async () => {
   console.log("\n— Matching rules —");
   const m = await api("GET", `/api/requests/${req1}/matches`, requester.token);
   check("the requester sees matches (200)", m.status === 200, `status ${m.status} ${JSON.stringify(m.data)}`);
-  check("compatible groups for A+ are A+, A-, O+, O-", JSON.stringify([...(m.data?.compatibleGroups || [])].sort()) === JSON.stringify(["A+", "A-", "O+", "O-"]), JSON.stringify(m.data?.compatibleGroups));
+  check("only the exact group A+ is matched for an A+ request", JSON.stringify(m.data?.compatibleGroups) === JSON.stringify(["A+"]), JSON.stringify(m.data?.compatibleGroups));
   check("exact-group donor (Donor One) is included", has(m, d1));
-  check("compatible O- donor (Donor Two) is included", has(m, d2));
+  check("second A+ donor (Donor Two) is included", has(m, d2));
+  check("O- donor (Donor Seven) is excluded: exact group only", !has(m, d7));
   check("donor who donated 30 days ago is excluded", !has(m, d3));
   check("unavailable donor is excluded", !has(m, d4));
   check("donor in another district is excluded by default", !has(m, d5));
-  check("incompatible B+ donor is excluded", !has(m, d6));
+  check("B+ donor is excluded", !has(m, d6));
   check("the requester's own donor profile is excluded", !has(m, requester));
   check("the response carries the safety note", /cross-matching/i.test(m.data?.note || ""));
 
   console.log("\n— Ranking and reasons —");
-  check("verified, nearby, exact-group donor ranks above the O- donor", index(m, d1) !== -1 && index(m, d1) < index(m, d2), `indexes ${index(m, d1)}, ${index(m, d2)}`);
+  check("verified, nearby, exact-group donor ranks above the unverified A+ donor", index(m, d1) !== -1 && index(m, d1) < index(m, d2), `indexes ${index(m, d1)}, ${index(m, d2)}`);
   const r1 = find(m, d1);
   const r2 = find(m, d2);
   check('Donor One reasons include "Exact blood group match" and "Verified donor"', r1?.reasons?.includes("Exact blood group match") && r1?.reasons?.includes("Verified donor"), JSON.stringify(r1?.reasons));
-  check('Donor Two reasons include "Compatible blood group"', r2?.reasons?.includes("Compatible blood group"), JSON.stringify(r2?.reasons));
+  check('Donor Two reasons include "Exact blood group match" but not "Verified donor"', r2?.reasons?.includes("Exact blood group match") && !r2?.reasons?.includes("Verified donor"), JSON.stringify(r2?.reasons));
   check("Donor One is about 16 km away", r1?.distanceKm > 15 && r1?.distanceKm < 17, `distanceKm ${r1?.distanceKm}`);
   check("Donor One scores higher than Donor Two", r1?.score > r2?.score, `${r1?.score} vs ${r2?.score}`);
 
@@ -280,6 +283,13 @@ const run = async () => {
   check("notify on a closed request → 409", closedNotify.status === 409, `status ${closedNotify.status}`);
   const closedResponses = await api("GET", `/api/requests/${req1}/responses`, requester.token);
   check("the requester can still read responses on a closed request", closedResponses.status === 200, `status ${closedResponses.status}`);
+
+  // Once the first request is closed its alerts no longer hold donors back
+  const n4 = await api("POST", `/api/requests/${req2}/notify`, requester.token, {});
+  const n4Ids = (n4.data?.notified || []).map((x) => x.donorId);
+  check("after the first request closes, Donor Two is alerted for the second (cooldown lifted)",
+    n4.status === 200 && n4Ids.includes(d2.donorId) && n4.data?.skipped?.cooldown === 0, JSON.stringify(n4.data));
+  check("Donor One, who just donated, is not alerted (eligibility)", !n4Ids.includes(d1.donorId), JSON.stringify(n4Ids));
 };
 
 const cleanup = async () => {

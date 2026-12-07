@@ -4,12 +4,12 @@ import DonorProfile from "../models/DonorProfile.js";
 import Notification from "../models/Notification.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { compatibleDonorGroups } from "../utils/compatibility.js";
+import { matchingDonorGroups } from "../utils/compatibility.js";
 import { findMatches, notifyDonors } from "../services/matchingService.js";
 
 const ACTIVE = ["open", "in_progress"];
 const NOTE =
-  "Compatibility is a guide only. The hospital must confirm the blood type and do cross-matching before any transfusion.";
+  "Donors are matched by exactly the same blood group. This is a guide only. The hospital must confirm the blood type and do cross-matching before any transfusion.";
 
 const clamp = (value, min, max, fallback) => {
   const n = parseInt(value, 10);
@@ -66,7 +66,7 @@ export const getMatches = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     request: { id: r._id, bloodGroup: r.bloodGroup, component: r.component, district: r.district },
-    compatibleGroups: compatibleDonorGroups(r.bloodGroup, r.component),
+    compatibleGroups: matchingDonorGroups(r.bloodGroup),
     count: ranked.length,
     matches: ranked.map((m) => toMatchDto(m, entries)),
     note: NOTE,

@@ -5,7 +5,7 @@
 // always be explained.
 //
 // Score parts (max 95 with coordinates, 70 without):
-//   blood group   exact 30 / compatible 15
+//   blood group   exact 30 (matching only uses the exact group; 15 for a compatible group is kept for callers that pass one)
 //   same district 25
 //   distance      <=5 km 25, <=15 km 18, <=40 km 10, <=100 km 4 (only if both have coordinates)
 //   verified      10

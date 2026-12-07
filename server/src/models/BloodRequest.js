@@ -65,6 +65,30 @@ const bloodRequestSchema = new mongoose.Schema(
           ),
           default: undefined,
         },
+        // "Book a Ride": an Uber/Pathao ride to the hospital for an accepted donor, booked by
+        // the requester for the donor or by the donor themself (controllers/rideController.js).
+        // Seen only by the requester, admins and that donor.
+        ride: {
+          type: new mongoose.Schema(
+            {
+              bookedBy: { type: String, enum: ["requester", "donor"], required: true },
+              provider: { type: String, enum: ["uber", "pathao", "other"], required: true },
+              status: { type: String, enum: ["booked", "cancelled"], required: true },
+              driverName: String,
+              driverPhone: String,
+              vehicle: String, // e.g. "Toyota Axio, Dhaka Metro Ga 12-3456"
+              pickupAddress: String,
+              pickupAt: Date,
+              note: String,
+              bookedAt: Date,
+              updatedAt: Date,
+              cancelledAt: Date,
+              cancelledBy: { type: String, enum: ["requester", "donor"] },
+            },
+            { _id: false }
+          ),
+          default: undefined,
+        },
       },
     ],
     fulfilledUnits: { type: Number, default: 0 },

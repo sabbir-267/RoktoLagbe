@@ -2,7 +2,7 @@
 //
 // Runs when a blood request is posted: alerts the best matching donors without the
 // requester having to press "Notify". Uses notifyDonors(), so every safeguard there
-// still applies (compatible, available, eligible, active account, never the requester,
+// still applies (same blood group, available, eligible, active account, never the requester,
 // at most 20 per request, at most one alert per donor per 24 hours).
 //
 //   - How many donors depends on urgency (more for critical requests).
@@ -76,8 +76,8 @@ export const autoNotifyForRequest = async (request) => {
     type: "request_update",
     title: notified ? `${notified} matching donor${notified === 1 ? "" : "s"} alerted` : "No matching donors available right now",
     message: notified
-      ? `We alerted ${notified} compatible donor${notified === 1 ? "" : "s"}${widened ? " (including nearby districts)" : ` in ${request.district}`} about your ${request.bloodGroup} request. You'll be notified when someone responds.`
-      : `No available, eligible ${request.bloodGroup}-compatible donors were found yet. Share your request, check blood banks, or try "Notify donors" again later.`,
+      ? `We alerted ${notified} ${request.bloodGroup} donor${notified === 1 ? "" : "s"}${widened ? " (including nearby districts)" : ` in ${request.district}`} about your ${request.bloodGroup} request. You'll be notified when someone responds.`
+      : `No available, eligible ${request.bloodGroup} donors were found yet. Share your request, check blood banks, or try "Notify donors" again later.`,
     relatedRequest: request._id,
   });
   emitToUser(request.requester, "notification:new", { type: "request_update", requestId: request._id });

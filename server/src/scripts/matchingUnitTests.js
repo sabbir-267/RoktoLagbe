@@ -6,7 +6,7 @@
 // Run:  npm run test:match
 
 import assert from "node:assert/strict";
-import { compatibleDonorGroups } from "../utils/compatibility.js";
+import { compatibleDonorGroups, matchingDonorGroups } from "../utils/compatibility.js";
 import { distanceKm, scoreDonor, rankDonors } from "../services/matchScoring.js";
 
 let passed = 0;
@@ -76,6 +76,15 @@ t("lower-case input is accepted", () => {
 t("the returned list is a copy (callers cannot corrupt the table)", () => {
   compatibleDonorGroups("A+").push("ZZ");
   assert.equal(compatibleDonorGroups("A+").includes("ZZ"), false);
+});
+
+console.log("\n— Matching uses the exact group only —");
+t("every group is matched only with itself (O+ → O+, AB+ → AB+)", () => {
+  for (const g of GROUPS) assert.deepEqual(matchingDonorGroups(g), [g]);
+});
+t("matching normalises case and rejects unknown groups", () => {
+  assert.deepEqual(matchingDonorGroups("ab+"), ["AB+"]);
+  for (const bad of ["", "C+", null, undefined, "O"]) assert.deepEqual(matchingDonorGroups(bad), []);
 });
 
 console.log("\n— Distance —");

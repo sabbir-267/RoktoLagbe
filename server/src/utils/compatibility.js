@@ -24,3 +24,10 @@ export const compatibleDonorGroups = (recipient, component = "whole_blood") => {
   if (component === "platelets" || component === "plasma") return [group];
   return [...RED_CELLS[group]];
 };
+// Donor groups that are matched and notified for a request: only the EXACT same group
+// (an O+ donor is alerted only for O+ requests, AB+ only for AB+). compatibleDonorGroups
+// above stays for information (chatbot, eligibility chart).
+export const matchingDonorGroups = (recipient) => {
+  const group = String(recipient ?? "").toUpperCase();
+  return RED_CELLS[group] ? [group] : [];
+};

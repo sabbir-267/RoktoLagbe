@@ -24,6 +24,8 @@ import { parseError } from "../utils/errors";
 import DonorMatches from "../components/DonorMatches";
 import DonorTripCard from "../components/trip/DonorTripCard";
 import RequesterTripsPanel from "../components/trip/RequesterTripsPanel";
+import RequesterRidesPanel from "../components/ride/RequesterRidesPanel";
+import DonorRideCard from "../components/ride/DonorRideCard";
 import { fromLngLat } from "../components/map/geo";
 import Spinner from "../components/Spinner";
 import useT from "../i18n/useT";
@@ -335,6 +337,8 @@ export default function RequestDetail() {
                 </p>
               )}
 
+              {r.isMine && active && <RequesterRidesPanel requestId={r.id} />}
+
               {r.isMine && active && <RequesterTripsPanel requestId={r.id} hospital={hospitalPoint} />}
 
               <DonorMatches requestId={r.id} active={active} onChanged={reload} canConfirm={r.isMine || user?.role === "admin"} />
@@ -383,6 +387,9 @@ export default function RequestDetail() {
               )}
             </section>
           )}
+
+          {/* Book a Ride: Uber/Pathao to the hospital for a donor who said yes */}
+          {user && !r.isMine && active && r.myResponse === "accepted" && <DonorRideCard requestId={r.id} />}
 
           {/* Live trip sharing for a donor who said yes */}
           {user && !r.isMine && active && r.myResponse === "accepted" && (

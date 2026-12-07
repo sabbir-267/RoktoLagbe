@@ -12,6 +12,7 @@
     "test:requests": "node src/scripts/requestTests.js",
     "test:consult": "node src/scripts/consultationTests.js",
     "test:trip": "node src/scripts/tripTests.js",
+    "test:ride": "node src/scripts/rideTests.js",
     "test:bankaccess": "node src/scripts/bankAccessTests.js",
     "test:donations": "node src/scripts/donationHistoryTests.js",
     "test:avatar": "node src/scripts/avatarTests.js",

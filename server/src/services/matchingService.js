@@ -3,7 +3,7 @@
 // Finds donors for a blood request and notifies them.
 //
 // Hard filters (a donor is never shown or notified unless ALL are true):
-//   - compatible blood group for the requested component
+//   - exactly the same blood group as the request (an O+ donor only gets O+ requests)
 //   - available, with an active account
 //   - eligible to donate now (not donated within DONATION_GAP_DAYS)
 //   - not the person who made the request
@@ -11,12 +11,13 @@
 //
 // Notifying is safe to repeat: a donor can be added to a request only once
 // (atomic $ne guard), a request can shortlist at most 20 donors, and a donor
-// is never notified twice within the cooldown window (default 24 hours).
+// is not notified again within the cooldown window (default 24 hours) while an earlier
+// request they were alerted about is still open or in progress.
 
 import DonorProfile from "../models/DonorProfile.js";
 import BloodRequest from "../models/BloodRequest.js";
 import Notification from "../models/Notification.js";
-import { compatibleDonorGroups } from "../utils/compatibility.js";
+import { matchingDonorGroups } from "../utils/compatibility.js";
 import { eligibleCutoff } from "../utils/eligibility.js";
 import { rankDonors } from "./matchScoring.js";
 import { emitToUser } from "./socket.js";
@@ -40,7 +41,7 @@ const formatWhen = (date) =>
 
 // Returns ranked [{ donor, score, reasons, distanceKm }]
 export const findMatches = async (request, { limit = 10, includeOtherDistricts = false } = {}) => {
-  const groups = compatibleDonorGroups(request.bloodGroup, request.component);
+  const groups = matchingDonorGroups(request.bloodGroup);
   if (!groups.length) return [];
 
   const filter = {
@@ -67,14 +68,29 @@ export const notifyDonors = async (request, { limit = 10, includeOtherDistricts 
   const already = new Set(request.matchedDonors.map((m) => String(m.donor)));
   const fresh = ranked.filter((m) => !already.has(String(m.donor._id)));
 
-  const recentlyNotified = new Set(
+  // Cooldown: skip donors alerted recently about ANOTHER request that is still open or in
+  // progress. Alerts for requests that were since cancelled, expired or fulfilled don't count,
+  // so a donor whose earlier request was cancelled can be alerted again straight away
+  // (a donor who actually gave blood is already excluded by the eligibility rule).
+  const recent = await Notification.find({
+    user: { $in: fresh.map((m) => m.donor.user._id) },
+    type: "donor_match",
+    createdAt: { $gte: new Date(Date.now() - cooldownMs()) },
+  })
+    .select("user relatedRequest")
+    .lean();
+  const liveIds = new Set(
     (
-      await Notification.distinct("user", {
-        user: { $in: fresh.map((m) => m.donor.user._id) },
-        type: "donor_match",
-        createdAt: { $gte: new Date(Date.now() - cooldownMs()) },
+      await BloodRequest.find({
+        _id: { $in: [...new Set(recent.map((n) => String(n.relatedRequest)).filter((id) => id !== "undefined" && id !== "null"))] },
+        status: { $in: ACTIVE },
       })
-    ).map(String)
+        .select("_id")
+        .lean()
+    ).map((r) => String(r._id))
+  );
+  const recentlyNotified = new Set(
+    recent.filter((n) => !n.relatedRequest || liveIds.has(String(n.relatedRequest))).map((n) => String(n.user))
   );
   const eligible = fresh.filter((m) => !recentlyNotified.has(String(m.donor.user._id)));
 
