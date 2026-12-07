@@ -1,5 +1,8 @@
 import { Link } from "react-router-dom";
-import { Phone, Heart } from "lucide-react";
+import { Phone, Heart, Mail } from "lucide-react";
+import { CONTACT } from "../data/contact";
+import { FacebookIcon, XIcon } from "./SocialIcons";
+import BbfName from "./BbfName";
 import logo from "../assets/logo.jpeg";
 import useT from "../i18n/useT";
 import { useAuth } from "../context/AuthContext";
@@ -38,10 +41,19 @@ const COLUMNS = [
   {
     title: "colSupport",
     links: [
+      ["/about", "fAbout"],
+      ["/contact", "fContact"],
       ["/complaints", "fComplaints"],
     ],
   },
 ];
+
+// Only the channels that have a link in src/data/contact.js are shown
+const SOCIAL = [
+  CONTACT.email && { href: `mailto:${CONTACT.email}`, label: "Email", Icon: Mail },
+  CONTACT.facebook && { href: CONTACT.facebook, label: "Facebook", Icon: FacebookIcon, external: true },
+  CONTACT.x && { href: CONTACT.x, label: "X", Icon: XIcon, external: true },
+].filter(Boolean);
 
 export default function Footer() {
   const { t, n } = useT(layout);
@@ -70,6 +82,22 @@ export default function Footer() {
               {t("footerEmergencyBefore")} <strong>{n(999)}</strong> {t("footerEmergencyAfter")}
             </span>
           </div>
+          {SOCIAL.length > 0 && (
+            <div className="mt-4 flex gap-2">
+              {SOCIAL.map(({ href, label, Icon, external }) => (
+                <a
+                  key={label}
+                  href={href}
+                  aria-label={label}
+                  title={label}
+                  {...(external && { target: "_blank", rel: "noopener noreferrer" })}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-600 transition hover:bg-brand-red hover:text-white"
+                >
+                  <Icon size={16} />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
 
         {COLUMNS.map((col) => (
@@ -91,7 +119,8 @@ export default function Footer() {
       <div className="border-t border-gray-100">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-center text-xs text-gray-500 sm:flex-row sm:text-left">
           <p>
-            © {n(new Date().getFullYear()).replace(/[,،]/g, "")} {t("copyright")}
+            © {n(new Date().getFullYear()).replace(/[,،]/g, "")} {t("copyrightBefore")} <BbfName name={t("bbfName")} />
+            {t("copyrightAfter") && ` ${t("copyrightAfter")}`}
           </p>
           <p className="flex items-center gap-1">
             {t("madeWithBefore")} <Heart size={12} className="fill-brand-red text-brand-red" aria-label="love" />{" "}

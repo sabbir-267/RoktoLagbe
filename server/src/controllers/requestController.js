@@ -76,6 +76,8 @@ const donorView = (entry) => {
       donatedAt: entry.donatedAt || null,
       cancelledBy: entry.cancelledBy || null,
       cancelReason: entry.cancelReason || null,
+      // The requester's rating of this donation, shown to the donor
+      review: entry.review?.stars ? { stars: entry.review.stars, comment: entry.review.comment || "" } : null,
     };
   }
   return view;

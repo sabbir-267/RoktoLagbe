@@ -149,7 +149,13 @@ export const getResponses = asyncHandler(async (req, res) => {
     if (!p) continue;
     if (m.response === "cancelled") {
       // No phone: the donor is no longer coming
-      cancelled.push({ donorId: p._id, name: p.user?.name, avatar: p.user?.avatar, bloodGroup: p.bloodGroup, cancelledBy: m.cancelledBy, cancelReason: m.cancelReason, cancelledAt: m.cancelledAt });
+      cancelled.push({
+        donorId: p._id, name: p.user?.name, avatar: p.user?.avatar, bloodGroup: p.bloodGroup,
+        cancelledBy: m.cancelledBy, cancelReason: m.cancelReason, cancelledAt: m.cancelledAt,
+        // The requester may rate a donor who cancelled themself
+        review: m.review?.stars ? { stars: m.review.stars, comment: m.review.comment || "", ratedAt: m.review.ratedAt } : null,
+        rating: p.ratingCount ? { avg: p.ratingAvg, count: p.ratingCount } : null,
+      });
       continue;
     }
     accepted.push({
@@ -166,6 +172,8 @@ export const getResponses = asyncHandler(async (req, res) => {
       donorConfirmed: !!m.donorConfirmedAt,
       donatedAt: m.donatedAt || null,
       donationConfirmed: !!m.donation,
+      review: m.review?.stars ? { stars: m.review.stars, comment: m.review.comment || "", ratedAt: m.review.ratedAt } : null,
+      rating: p.ratingCount ? { avg: p.ratingAvg, count: p.ratingCount } : null,
     });
   }
 

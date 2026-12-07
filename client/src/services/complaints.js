@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-// body: { category, subject, message, relatedUrl?, contactName?, contactPhone?, contactEmail? }
+// body: { kind?, category, rating?, subject, message, relatedUrl?, contactName?, contactPhone?, contactEmail? }
 export const createComplaint = (body) => api.post("/complaints", body).then((r) => r.data);
 
 export const myComplaints = () => api.get("/complaints/mine").then((r) => r.data);
@@ -20,6 +20,12 @@ export const COMPLAINT_CATEGORIES = [
   "app_problem",
   "other",
 ];
+// The same box takes feedback too
+export const FEEDBACK_CATEGORIES = ["suggestion", "feature_request", "praise", "general_feedback"];
+export const KINDS = ["complaint", "feedback"];
+export const CATEGORIES_BY_KIND = { complaint: COMPLAINT_CATEGORIES, feedback: FEEDBACK_CATEGORIES };
+export const MESSAGE_MIN = { complaint: 20, feedback: 10 };
+
 export const COMPLAINT_STATUSES = ["open", "in_review", "resolved", "dismissed"];
 
 export const STATUS_CHIP = {

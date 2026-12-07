@@ -56,6 +56,20 @@ const bloodRequestSchema = new mongoose.Schema(
         donatedAt: Date, // donation date given by whoever confirmed first
         // Set once both sides confirmed and the donation was recorded (models/Donation.js)
         donation: { type: mongoose.Schema.Types.ObjectId, ref: "Donation" },
+        // The requester's rating of the donor, allowed once the donation is recorded
+        // (controllers/requestDonationController.js rateDonor). Removed if the donation is undone.
+        review: {
+          type: new mongoose.Schema(
+            {
+              stars: { type: Number, min: 1, max: 5, required: true },
+              comment: { type: String, trim: true, maxlength: 300 },
+              ratedAt: Date,
+              updatedAt: Date,
+            },
+            { _id: false }
+          ),
+          default: undefined,
+        },
         cancelledAt: Date,
         cancelledBy: { type: String, enum: ["requester", "donor"] },
         cancelReason: String,

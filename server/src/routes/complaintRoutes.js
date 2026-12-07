@@ -6,7 +6,9 @@ import {
 } from "../controllers/complaintController.js";
 import { protect, authorize, optionalAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
-import { COMPLAINT_CATEGORIES, COMPLAINT_STATUSES, isSitePath } from "../models/Complaint.js";
+import {
+  COMPLAINT_CATEGORIES, FEEDBACK_CATEGORIES, COMPLAINT_STATUSES, KINDS, CATEGORIES_BY_KIND, MESSAGE_MIN, isSitePath,
+} from "../models/Complaint.js";
 import { normalizePhone } from "../utils/phone.js";
 
 const router = Router();
@@ -19,7 +21,7 @@ const createLimiter = rateLimit({
   legacyHeaders: false,
   skipFailedRequests: true, // a rejected (invalid) form doesn't use up the quota
   keyGenerator: (req) => (req.user ? `user:${req.user._id}` : `ip:${ipKeyGenerator(req.ip || "")}`),
-  message: { success: false, message: "You've sent several complaints recently. Please try again later." },
+  message: { success: false, message: "You've sent several messages recently. Please try again later." },
 });
 
 const text = (field, min, max, label) =>
@@ -40,9 +42,24 @@ router.post(
   optionalAuth,
   createLimiter,
   [
-    body("category").isIn(COMPLAINT_CATEGORIES).withMessage("Choose a category"),
+    body("kind").optional().isIn(KINDS).withMessage("Choose complaint or feedback"),
+    body("category")
+      .custom((v, { req }) => CATEGORIES_BY_KIND[req.body.kind || "complaint"]?.includes(v))
+      .withMessage("Choose a category"),
     text("subject", 5, 120, "Subject"),
-    text("message", 20, 2000, "Message"),
+    body("message")
+      .isString().withMessage("Message must be text").bail()
+      .trim()
+      .custom((v, { req }) => {
+        const min = MESSAGE_MIN[req.body.kind] || MESSAGE_MIN.complaint;
+        if (v.length < min || v.length > 2000) throw new Error(`Message must be ${min}-2000 characters`);
+        return true;
+      }),
+    body("rating")
+      .optional({ values: "null" })
+      .isInt({ min: 1, max: 5 }).withMessage("Rating must be 1 to 5 stars").bail()
+      .custom((v, { req }) => req.body.kind === "feedback").withMessage("Only feedback can have a rating")
+      .toInt(),
     body("relatedUrl")
       .optional({ values: "falsy" })
       .isString().withMessage("Related link must be text").bail()
@@ -81,7 +98,8 @@ router.get(
     query("limit").optional().isInt({ min: 1, max: 100 }),
     query("q").optional().isString().withMessage("q must be text").bail().isLength({ max: 80 }),
     query("status").optional().isIn(COMPLAINT_STATUSES),
-    query("category").optional().isIn(COMPLAINT_CATEGORIES),
+    query("category").optional().isIn([...COMPLAINT_CATEGORIES, ...FEEDBACK_CATEGORIES]),
+    query("kind").optional().isIn(KINDS),
   ],
   validate,
   listComplaints

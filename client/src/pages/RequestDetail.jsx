@@ -440,6 +440,7 @@ export default function RequestDetail() {
             refreshKey={panelKey}
             onDonorsChanged={bumpPanels}
             canConfirm={r.isMine || user?.role === "admin"}
+            canRate={r.isMine}
           />
         )}
 

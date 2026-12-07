@@ -22,6 +22,8 @@ import DonorProfile from "./pages/DonorProfile";
 import Notifications from "./pages/Notifications";
 import NotFound from "./pages/NotFound";
 import Eligibility from "./pages/Eligibility";
+import About from "./pages/About";
+import Contact from "./pages/Contact";
 import Settings from "./pages/Settings";
 import Messages from "./pages/Messages";
 import Leaderboard from "./pages/Leaderboard";
@@ -66,6 +68,8 @@ export default function App() {
           }
         />
         <Route path="/eligibility" element={<Eligibility />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/contact" element={<Contact />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/complaints" element={<Complaints />} />
         <Route path="/feed" element={<Feed />} />

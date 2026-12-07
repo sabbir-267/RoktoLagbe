@@ -30,6 +30,8 @@ const toDonorDto = (d, viewer) => {
     availabilityOn: isOwner ? d.isAvailable : undefined, // the donor's own switch
     isVerified: d.isVerified,
     totalDonations: d.totalDonations,
+    // Average rating from requesters after completed donations
+    rating: d.ratingCount ? { avg: d.ratingAvg, count: d.ratingCount } : null,
     lastDonationDate: d.lastDonationDate,
     isEligible: eligible,
     nextEligibleDate: nextEligibleDate(d.lastDonationDate),

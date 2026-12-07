@@ -25,7 +25,9 @@ const STATUS_TEXT = {
 const toOwnComplaint = (c) => ({
   id: c._id,
   reference: c.reference,
+  kind: c.kind || "complaint",
   category: c.category,
+  rating: c.rating ?? null,
   subject: c.subject,
   message: c.message,
   relatedUrl: c.relatedUrl || "",
@@ -55,9 +57,11 @@ const toAdminComplaint = (c) => ({
 
 // POST /api/complaints   (guest or logged in)
 export const createComplaint = asyncHandler(async (req, res) => {
-  const { category, subject, message, relatedUrl, contactName, contactPhone, contactEmail } = req.body;
+  const { kind = "complaint", category, rating, subject, message, relatedUrl, contactName, contactPhone, contactEmail } = req.body;
   const doc = {
+    kind,
     category,
+    rating: kind === "feedback" && rating ? rating : undefined,
     subject: str(subject),
     message: str(message),
     relatedUrl: str(relatedUrl) || undefined,
@@ -98,6 +102,9 @@ export const listComplaints = asyncHandler(async (req, res) => {
   const filter = {};
   if (str(req.query.status)) filter.status = req.query.status;
   if (str(req.query.category)) filter.category = req.query.category;
+  if (req.query.kind === "feedback") filter.kind = "feedback";
+  // Complaints sent before feedback existed have no kind
+  else if (req.query.kind === "complaint") filter.kind = { $in: ["complaint", null] };
   const q = str(req.query.q);
   if (q) {
     const re = new RegExp(escapeRegex(q), "i");
@@ -128,7 +135,7 @@ export const listComplaints = asyncHandler(async (req, res) => {
 // PATCH /api/complaints/:id   Body: { status?, adminNote? }   (admin)
 export const updateComplaint = asyncHandler(async (req, res) => {
   const complaint = await Complaint.findById(req.params.id);
-  if (!complaint) throw new ApiError(404, "Complaint not found");
+  if (!complaint) throw new ApiError(404, "Message not found");
 
   const { status, adminNote } = req.body;
   const statusChanged = status !== undefined && status !== complaint.status;
@@ -142,15 +149,16 @@ export const updateComplaint = asyncHandler(async (req, res) => {
   if (statusChanged || noteChanged) complaint.handledBy = req.user._id;
   await complaint.save();
 
+  const noun = complaint.kind === "feedback" ? "feedback" : "complaint";
   if (complaint.reporter && (statusChanged || noteChanged)) {
     await Notification.create({
       user: complaint.reporter,
       type: "system",
-      title: `Update on your complaint ${complaint.reference}`,
+      title: `Update on your ${noun} ${complaint.reference}`,
       message: statusChanged
-        ? `Your complaint "${complaint.subject}" is now ${STATUS_TEXT[complaint.status]}.` +
-          (complaint.adminNote ? " Open the complaint box to read our reply." : "")
-        : `We replied to your complaint "${complaint.subject}". Open the complaint box to read it.`,
+        ? `Your ${noun} "${complaint.subject}" is now ${STATUS_TEXT[complaint.status]}.` +
+          (complaint.adminNote ? " Open the complaint & feedback box to read our reply." : "")
+        : `We replied to your ${noun} "${complaint.subject}". Open the complaint & feedback box to read it.`,
     });
   }
 

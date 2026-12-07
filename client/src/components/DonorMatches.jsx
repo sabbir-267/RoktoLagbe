@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { BadgeCheck, BellRing, MapPin, Phone, MessageCircle, RefreshCw, Users, CheckCircle2, HeartHandshake, XCircle, Hourglass } from "lucide-react";
-import { getMatches, notifyMatches, getResponses, confirmDonation, undoDonation, cancelDonation } from "../services/requests";
+import { getMatches, notifyMatches, getResponses, confirmDonation, undoDonation, cancelDonation, rateDonor } from "../services/requests";
+import { Stars, StarPicker, RatingBadge } from "./RatingStars";
 import { useChatEvent } from "../context/MessagesContext";
 import { parseError } from "../utils/errors";
 import { toWhatsAppNumber } from "../utils/phone";
@@ -138,6 +139,81 @@ function DonationConfirm({ requestId, donor, onDone }) {
   );
 }
 
+// After a completed donation the requester rates the donor (1-5 stars and an optional comment).
+// They can change it later; the donor sees it and it adds to the donor's average.
+function RateDonor({ requestId, donor, onDone }) {
+  const { t } = useT(requests);
+  const review = donor.review;
+  const [editing, setEditing] = useState(!review);
+  const [stars, setStars] = useState(review?.stars || 0);
+  const [comment, setComment] = useState(review?.comment || "");
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!stars) return toast.error(t("rateChooseStars"));
+    setBusy(true);
+    try {
+      await rateDonor(requestId, donor.donorId, stars, comment.trim());
+      toast.success(t("rateThanks", { name: donor.name }));
+      setEditing(false);
+      onDone();
+    } catch (err) {
+      toast.error(parseError(err).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!editing && review) {
+    return (
+      <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2 font-medium text-gray-700">
+            {t("yourRating")} <Stars value={review.stars} />
+          </span>
+          <button type="button" onClick={() => setEditing(true)} className="text-xs font-semibold text-brand-blue hover:underline">
+            {t("changeRating")}
+          </button>
+        </div>
+        {review.comment && <p className="mt-1 text-gray-600">“{review.comment}”</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 rounded-lg border border-amber-200 bg-white px-3 py-3">
+      <p className="text-sm font-semibold text-gray-800">{t("rateDonorTitle", { name: donor.name })}</p>
+      <div className="mt-1">
+        <StarPicker value={stars} onChange={setStars} disabled={busy} labelFor={(n) => t("rateStars", { count: n })} />
+      </div>
+      <textarea
+        rows={2}
+        maxLength={300}
+        value={comment}
+        disabled={busy}
+        onChange={(e) => setComment(e.target.value)}
+        placeholder={t("rateCommentPlaceholder")}
+        className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-200"
+      />
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={save}
+          className="rounded-lg bg-amber-500 px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-amber-600 disabled:opacity-60"
+        >
+          {busy ? t("rateSaving") : t("rateSave")}
+        </button>
+        {review && (
+          <button type="button" onClick={() => setEditing(false)} className="rounded-lg px-3 py-1.5 text-sm font-semibold text-gray-500 hover:bg-gray-100">
+            {t("rateCancel")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // Shown to the requester (and bank staff / admins) of a request.
 // part: "find" = matching donors, counts and the notify button (first step);
 //       "donors" = donors who said yes, with donation confirmation and cancelled ones (last step);
@@ -145,7 +221,8 @@ function DonationConfirm({ requestId, donor, onDone }) {
 // refreshKey: change it to reload (the page bumps it so both parts stay in step).
 // onDonorsChanged: called when a donor's donation changed (confirmed, cancelled...), so the page
 // can refresh the other part and the panels that list accepted donors (rides, trips)
-export default function DonorMatches({ requestId, active, part, refreshKey = 0, onChanged, onDonorsChanged, canConfirm = false }) {
+// canRate: only the person who posted the request rates donors (not admins or staff)
+export default function DonorMatches({ requestId, active, part, refreshKey = 0, onChanged, onDonorsChanged, canConfirm = false, canRate = false }) {
   const showFind = part !== "donors";
   const showDonors = part !== "find";
   const { t, n: num, dist } = useT(requests);
@@ -247,6 +324,7 @@ export default function DonorMatches({ requestId, active, part, refreshKey = 0, 
                 <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
                 {d.name}
                 {d.isVerified && <BadgeCheck size={16} className="text-brand-blue" aria-label={t("verifiedDonor")} />}
+                <RatingBadge rating={d.rating} className="ml-auto" />
               </p>
               <p className="text-sm text-gray-500">
                 {d.bloodGroup} · {[d.upazila, dist(d.district)].filter(Boolean).join(", ")}
@@ -262,6 +340,9 @@ export default function DonorMatches({ requestId, active, part, refreshKey = 0, 
                     onDonorsChanged?.();
                   }}
                 />
+              )}
+              {canRate && d.donationConfirmed && (
+                <RateDonor key={d.review?.stars || 0} requestId={requestId} donor={d} onDone={() => setVersion((v) => v + 1)} />
               )}
             </div>
           ))}
@@ -279,7 +360,7 @@ export default function DonorMatches({ requestId, active, part, refreshKey = 0, 
           {cancelled.map((d) => (
             <li key={d.donorId} className="flex items-start gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm">
               <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="font-semibold text-gray-700">
                   {d.name} <span className="font-normal text-gray-500">· {d.bloodGroup}</span>
                 </p>
@@ -287,6 +368,9 @@ export default function DonorMatches({ requestId, active, part, refreshKey = 0, 
                   {t(d.cancelledBy === "donor" ? "cancelledByDonor" : "cancelledByRequester")}
                   {d.cancelReason && ` · ${t("reasonText", { reason: d.cancelReason })}`}
                 </p>
+                {canRate && d.cancelledBy === "donor" && (
+                  <RateDonor key={d.review?.stars || 0} requestId={requestId} donor={d} onDone={() => setVersion((v) => v + 1)} />
+                )}
               </div>
             </li>
           ))}

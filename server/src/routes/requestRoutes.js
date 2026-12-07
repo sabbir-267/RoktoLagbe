@@ -8,7 +8,7 @@ import { parseRequestText } from "../controllers/parseController.js";
 import { getMatches, notifyMatches, respondToRequest, getResponses } from "../controllers/matchController.js";
 import { tripAction, updateTripLocation, getTrips } from "../controllers/tripController.js";
 import { bookRide, cancelRide, getRides, RIDE_PROVIDERS } from "../controllers/rideController.js";
-import { confirmDonation, undoDonation, cancelDonation } from "../controllers/requestDonationController.js";
+import { confirmDonation, undoDonation, cancelDonation, rateDonor } from "../controllers/requestDonationController.js";
 import { protect, optionalAuth, requirePhone } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { BLOOD_GROUPS, normalizeBloodGroup } from "../utils/bloodGroup.js";
@@ -239,6 +239,15 @@ router.post(
   confirmDonation
 );
 router.delete("/:id/donations/:donorId", protect, idRule, donorIdRule, validate, undoDonation);
+// The requester rates the donor after the donation is recorded
+router.put(
+  "/:id/donations/:donorId/rating",
+  protect, idRule, donorIdRule,
+  body("stars").isInt({ min: 1, max: 5 }).withMessage("Choose 1 to 5 stars").toInt(),
+  body("comment").optional({ values: "falsy" }).isString().trim().isLength({ max: 300 }).withMessage("Comment must be at most 300 characters"),
+  validate,
+  rateDonor
+);
 router.post(
   "/:id/donations/:donorId/cancel",
   protect, idRule, donorIdRule,

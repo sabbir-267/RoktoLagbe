@@ -258,10 +258,12 @@ const revertRecorded = async (r, entry) => {
         "matchedDonors.$.requesterConfirmedAt": 1,
         "matchedDonors.$.donorConfirmedAt": 1,
         "matchedDonors.$.donatedAt": 1,
+        "matchedDonors.$.review": 1, // a rating only stands for a donation that happened
       },
     }
   );
   if (!released.modifiedCount) throw new ApiError(409, "This request was just changed. Refresh and try again.");
+  if (entry.review) await refreshDonorRating(entry.donor);
 
   if (donation?.source === "request") {
     const profile = await DonorProfile.findById(entry.donor).select("lastDonationDate");
@@ -284,6 +286,78 @@ const revertRecorded = async (r, entry) => {
     await donation.save();
   }
 };
+
+// ---------- Rating the donor ----------
+
+// Recomputes a donor's average from every rating they have received
+export const refreshDonorRating = async (donorId) => {
+  const [agg] = await BloodRequest.aggregate([
+    { $match: { "matchedDonors.donor": donorId } },
+    { $unwind: "$matchedDonors" },
+    { $match: { "matchedDonors.donor": donorId, "matchedDonors.review.stars": { $gte: 1 } } },
+    { $group: { _id: null, avg: { $avg: "$matchedDonors.review.stars" }, count: { $sum: 1 } } },
+  ]);
+  await DonorProfile.updateOne(
+    { _id: donorId },
+    { $set: { ratingAvg: agg ? Math.round(agg.avg * 10) / 10 : 0, ratingCount: agg?.count || 0 } }
+  );
+};
+
+// PUT /api/requests/:id/donations/:donorId/rating   Body: { stars, comment? }
+// Only the person who posted the request, and only when the donation was recorded (both sides
+// confirmed) or the donor accepted and then cancelled it themself. Rating again changes it.
+export const rateDonor = asyncHandler(async (req, res) => {
+  if (req.params.donorId === "me") throw new ApiError(403, "Only the requester can rate the donor");
+  const r = await BloodRequest.findById(req.params.id);
+  if (!r) throw new ApiError(404, "Request not found");
+  if (String(r.requester) !== String(req.user._id)) {
+    throw new ApiError(403, "Only the person who posted this request can rate the donor");
+  }
+  const entry = r.matchedDonors.find((m) => String(m.donor) === req.params.donorId);
+  if (!entry || !["accepted", "cancelled"].includes(entry.response)) {
+    throw new ApiError(404, "This donor did not accept this request");
+  }
+  const donorCancelled = entry.response === "cancelled";
+  if (donorCancelled && entry.cancelledBy !== "donor") {
+    throw new ApiError(409, "You cancelled this donation yourself, so there is nothing to rate");
+  }
+  if (!donorCancelled && !entry.donation) {
+    throw new ApiError(409, "You can rate the donor once the donation is confirmed by both of you");
+  }
+  const which = donorCancelled
+    ? { donor: entry.donor, response: "cancelled", cancelledBy: "donor" }
+    : { donor: entry.donor, donation: entry.donation };
+
+  const now = new Date();
+  const stars = Number(req.body.stars);
+  const comment = (req.body.comment || "").trim() || undefined;
+  const first = !entry.review;
+  const review = { stars, comment, ratedAt: entry.review?.ratedAt || now, updatedAt: now };
+  const done = await BloodRequest.updateOne(
+    { _id: r._id, matchedDonors: { $elemMatch: which } },
+    { $set: { "matchedDonors.$.review": review } }
+  );
+  if (!done.modifiedCount) throw new ApiError(409, "This request was just changed. Refresh and try again.");
+  await refreshDonorRating(entry.donor);
+
+  const profile = await DonorProfile.findById(entry.donor).select("_id user ratingAvg ratingCount");
+  if (first && profile) {
+    await notifyDonor(
+      profile,
+      r,
+      `You got a ${stars}-star rating`,
+      donorCancelled
+        ? `The requester rated you ${stars} out of 5 after you cancelled the ${r.bloodGroup} donation at ${r.hospital}${comment ? `: "${comment}"` : "."}`
+        : `The requester rated your ${r.bloodGroup} donation at ${r.hospital} ${stars} out of 5${comment ? `: "${comment}"` : "."} Thank you for donating!`
+    );
+  }
+  if (profile) pushUpdate(r, profile);
+  res.json({
+    success: true,
+    review: { stars, comment: comment || "", ratedAt: review.ratedAt },
+    donorRating: profile ? { avg: profile.ratingAvg, count: profile.ratingCount } : null,
+  });
+});
 
 // DELETE /api/requests/:id/donations/:donorId
 // Takes back your own confirmation, or undoes a recorded donation (within 48 hours).

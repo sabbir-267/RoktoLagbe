@@ -19,7 +19,7 @@ const TABS = [
   { key: "donors", label: "Donors" },
   { key: "doctors", label: "Doctors" },
   { key: "users", label: "Users" },
-  { key: "complaints", label: "Complaints" },
+  { key: "complaints", label: "Complaints & feedback" },
   { key: "posts", label: "Posts" },
 ];
 
@@ -155,7 +155,7 @@ function Overview({ goTo }) {
           <span className="flex items-center gap-2">
             <MessageSquareWarning size={18} />
             <span>
-              <strong>{complaints.open}</strong> new complaint{complaints.open === 1 ? " needs" : "s need"} a look.
+              <strong>{complaints.open}</strong> new complaint or feedback message{complaints.open === 1 ? " needs" : "s need"} a look.
             </span>
           </span>
           <button
@@ -207,11 +207,11 @@ function Overview({ goTo }) {
         />
         <Card
           icon={MessageSquareWarning}
-          title="Open complaints"
+          title="Complaints & feedback"
           value={complaints.open + complaints.inReview}
           tone="text-brand-red"
           lines={[`${complaints.open} new`, `${complaints.inReview} in review`]}
-          action="Handle complaints"
+          action="Handle messages"
           onAction={() => goTo("complaints")}
         />
         {(doctors || consultations) && (

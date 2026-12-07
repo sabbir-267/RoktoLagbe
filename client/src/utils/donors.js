@@ -57,6 +57,7 @@ export function normalizeDonor(raw) {
     lastDonationDate: raw.lastDonationDate || "",
     nextEligibleDate: raw.nextEligibleDate || "",
     totalDonations: raw.totalDonations ?? 0,
+    rating: raw.rating?.count ? raw.rating : null, // { avg, count } from requesters' ratings
     allowPhoneVisible: Boolean(raw.allowPhoneVisible),
     showOnLeaderboard: raw.showOnLeaderboard !== false,
     emailAlerts: raw.emailAlerts !== false,

@@ -5,6 +5,7 @@ import { confirmDonation, undoDonation, cancelDonation } from "../services/reque
 import { parseError } from "../utils/errors";
 import useT from "../i18n/useT";
 import requests from "../i18n/requests";
+import { Stars } from "./RatingStars";
 
 // Two-sided confirmation, donor's side: after giving blood the donor confirms it here; it is
 // recorded once the requester confirms too. The donor can also cancel before it is recorded.
@@ -52,6 +53,14 @@ export default function DonorDonationCard({ request: r, active, onChanged }) {
           {t(d.cancelledBy === "requester" ? "requesterCancelled" : "youCancelled")}
           {d.cancelReason && <span className="mt-1 block text-gray-500">{t("reasonText", { reason: d.cancelReason })}</span>}
         </p>
+        {d.review && (
+          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm">
+            <p className="flex items-center gap-2 font-medium text-gray-700">
+              {t("requesterRatedYou")} <Stars value={d.review.stars} />
+            </p>
+            {d.review.comment && <p className="mt-1 text-gray-600">“{d.review.comment}”</p>}
+          </div>
+        )}
       </section>
     );
   }
@@ -80,7 +89,16 @@ export default function DonorDonationCard({ request: r, active, onChanged }) {
           <span>{t("donationRecorded")}</span>
           {undoBtn}
         </div>
-      ) : d.donorConfirmed ? (
+      ) : null}
+      {d.recorded && d.review ? (
+        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm">
+          <p className="flex items-center gap-2 font-medium text-gray-700">
+            {t("requesterRatedYou")} <Stars value={d.review.stars} />
+          </p>
+          {d.review.comment && <p className="mt-1 text-gray-600">“{d.review.comment}”</p>}
+        </div>
+      ) : null}
+      {d.recorded ? null : d.donorConfirmed ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
           <span className="flex items-center gap-1">
             <Hourglass size={15} />

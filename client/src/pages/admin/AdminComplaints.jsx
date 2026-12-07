@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Link2, User, UserX } from "lucide-react";
-import { listComplaints, updateComplaint, COMPLAINT_CATEGORIES, COMPLAINT_STATUSES, STATUS_CHIP } from "../../services/complaints";
+import { Link2, User, UserX, Star } from "lucide-react";
+import {
+  listComplaints, updateComplaint, COMPLAINT_CATEGORIES, FEEDBACK_CATEGORIES, COMPLAINT_STATUSES, STATUS_CHIP,
+} from "../../services/complaints";
 import { parseError } from "../../utils/errors";
 import { formatDate } from "../../utils/donors";
 import SelectField from "../../components/SelectField";
@@ -19,22 +21,39 @@ const CATEGORY_LABEL = {
   blood_bank: "Blood bank",
   app_problem: "App problem",
   other: "Other",
+  suggestion: "Suggestion",
+  feature_request: "Feature request",
+  praise: "Praise",
+  general_feedback: "General feedback",
+};
+const KIND_CHIP = {
+  complaint: ["Complaint", "bg-red-50 text-brand-red"],
+  feedback: ["Feedback", "bg-violet-50 text-violet-700"],
 };
 const STATUS_LABEL = { open: "Open", in_review: "In review", resolved: "Resolved", dismissed: "Dismissed" };
 
 export default function AdminComplaints() {
-  const [filters, setFilters] = useState({ q: "", status: "open", category: "", page: 1 });
+  const [filters, setFilters] = useState({ q: "", kind: "", status: "open", category: "", page: 1 });
 
   const params = { page: filters.page, limit: 20 };
-  for (const k of ["q", "status", "category"]) if (filters[k]) params[k] = filters[k];
+  for (const k of ["q", "kind", "status", "category"]) if (filters[k]) params[k] = filters[k];
+  const categories =
+    filters.kind === "feedback" ? FEEDBACK_CATEGORIES
+      : filters.kind === "complaint" ? COMPLAINT_CATEGORIES
+        : [...COMPLAINT_CATEGORIES, ...FEEDBACK_CATEGORIES];
   const list = usePagedList(listComplaints, "complaints", params);
 
   const change = (patch) => setFilters((f) => ({ ...f, ...patch, page: 1 }));
 
   return (
     <section>
-      <div className="grid gap-3 sm:grid-cols-[1fr_180px_200px]">
+      <div className="grid gap-3 sm:grid-cols-[1fr_160px_160px_190px]">
         <SearchBox placeholder="Search reference, subject, message or reporter" onSearch={(q) => change({ q })} />
+        <SelectField label="Type" value={filters.kind} onChange={(e) => change({ kind: e.target.value, category: "" })}>
+          <option value="">Complaints & feedback</option>
+          <option value="complaint">Complaints</option>
+          <option value="feedback">Feedback</option>
+        </SelectField>
         <SelectField label="Status" value={filters.status} onChange={(e) => change({ status: e.target.value })}>
           <option value="">Any status</option>
           {COMPLAINT_STATUSES.map((s) => (
@@ -45,7 +64,7 @@ export default function AdminComplaints() {
         </SelectField>
         <SelectField label="Category" value={filters.category} onChange={(e) => change({ category: e.target.value })}>
           <option value="">All categories</option>
-          {COMPLAINT_CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <option key={c} value={c}>
               {CATEGORY_LABEL[c]}
             </option>
@@ -60,7 +79,7 @@ export default function AdminComplaints() {
       ) : (
         <div className={list.stale ? "opacity-60 transition" : "transition"}>
           <p className="mt-4 text-sm text-gray-500">
-            {list.total} complaint{list.total === 1 ? "" : "s"}
+            {list.total} message{list.total === 1 ? "" : "s"}
           </p>
           <ul className="mt-2 space-y-3">
             {list.rows.map((c) => (
@@ -69,7 +88,7 @@ export default function AdminComplaints() {
           </ul>
           {list.rows.length === 0 && (
             <p className="mt-2 rounded-2xl bg-white p-8 text-center text-gray-500 shadow-sm">
-              No complaints match these filters.
+              Nothing matches these filters.
             </p>
           )}
           <Pagination page={filters.page} pages={list.pages} onChange={(p) => setFilters((f) => ({ ...f, page: p }))} />
@@ -110,9 +129,19 @@ function ComplaintCard({ complaint: c, onSaved }) {
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_CHIP[c.status] || ""}`}>
           {STATUS_LABEL[c.status]}
         </span>
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${KIND_CHIP[c.kind || "complaint"][1]}`}>
+          {KIND_CHIP[c.kind || "complaint"][0]}
+        </span>
         <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600">
           {CATEGORY_LABEL[c.category] || c.category}
         </span>
+        {c.rating ? (
+          <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-amber-500" title={`${c.rating} out of 5`}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <Star key={n} size={13} className={n <= c.rating ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
+            ))}
+          </span>
+        ) : null}
         <span className="ml-auto text-xs text-gray-400">{formatDate(c.createdAt)}</span>
       </div>
 
@@ -144,7 +173,7 @@ function ComplaintCard({ complaint: c, onSaved }) {
         </SelectField>
         <label className="block">
           <span className="text-sm font-medium text-gray-700">
-            Reply to reporter {c.reporter ? "(shown on their complaint page)" : "(guest — contact them directly)"}
+            Reply to sender {c.reporter ? "(shown on their complaints & feedback page)" : "(guest — contact them directly)"}
           </span>
           <textarea
             rows={2}

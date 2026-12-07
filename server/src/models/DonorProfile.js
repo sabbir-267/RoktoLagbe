@@ -29,6 +29,9 @@ const donorProfileSchema = new mongoose.Schema(
     isAvailable: { type: Boolean, default: true, index: true },
     lastDonationDate: Date,
     totalDonations: { type: Number, default: 0 },
+    // Average of the ratings requesters gave after a completed donation (kept in step by rateDonor)
+    ratingAvg: { type: Number, default: 0 },
+    ratingCount: { type: Number, default: 0 },
     medicalNotes: { type: String, select: false }, // private
     allowPhoneVisible: { type: Boolean, default: false },
     showOnLeaderboard: { type: Boolean, default: true }, // donors can opt out of the public leaderboard

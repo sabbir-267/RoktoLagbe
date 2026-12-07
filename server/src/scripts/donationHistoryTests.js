@@ -322,6 +322,67 @@ const run = async () => {
   const mineK2 = await api("GET", "/api/requests/mine", donorK.token);
   check("  and stays in the donor's list as cancelled", mineK2.data?.requests?.find((x) => String(x.id) === req5)?.myResponse === "cancelled");
 
+  console.log("\n— The requester rates the donor —");
+  const donorR = await makeDonor("Rated", new Date(Date.now() - 200 * DAY));
+  const donorR2 = await makeDonor("Rated2", new Date(Date.now() - 200 * DAY));
+  const reqR = await makeRequest(requester, [[donorR, "accepted"], [donorR2, "accepted"]]);
+  const early = await api("PUT", `/api/requests/${reqR}/donations/${donorR.profileId}/rating`, requester.token, { stars: 5 });
+  check("can't rate before the donation is confirmed by both (409)", early.status === 409, `status ${early.status}`);
+  await api("POST", `/api/requests/${reqR}/donations/${donorR.profileId}`, requester.token, {});
+  await api("POST", `/api/requests/${reqR}/donations/me`, donorR.token, {});
+  const rStranger = await api("PUT", `/api/requests/${reqR}/donations/${donorR.profileId}/rating`, stranger.token, { stars: 1 });
+  check("someone else can't rate (403)", rStranger.status === 403, `status ${rStranger.status}`);
+  const rSelf = await api("PUT", `/api/requests/${reqR}/donations/me/rating`, donorR.token, { stars: 5 });
+  check("the donor can't rate themself (403)", rSelf.status === 403, `status ${rSelf.status}`);
+  const rAdmin = await api("PUT", `/api/requests/${reqR}/donations/${donorR.profileId}/rating`, admin.token, { stars: 5 });
+  check("an admin can't rate for the requester (403)", rAdmin.status === 403, `status ${rAdmin.status}`);
+  const rBad = await api("PUT", `/api/requests/${reqR}/donations/${donorR.profileId}/rating`, requester.token, { stars: 6 });
+  check("stars must be 1 to 5 (400)", rBad.status === 400, `status ${rBad.status}`);
+  const rate = await api("PUT", `/api/requests/${reqR}/donations/${donorR.profileId}/rating`, requester.token, { stars: 4, comment: "Came on time, very kind." });
+  check("requester rates the donor 4 stars (200)", rate.status === 200 && rate.data?.review?.stars === 4 && rate.data.donorRating?.avg === 4 && rate.data.donorRating.count === 1, `status ${rate.status} ${JSON.stringify(rate.data)}`);
+  check("  donor is notified", !!(await Notification.findOne({ user: donorR.id, relatedRequest: reqR, title: /4-star rating/ }).lean()));
+  const reRate = await api("PUT", `/api/requests/${reqR}/donations/${donorR.profileId}/rating`, requester.token, { stars: 5 });
+  check("rating again changes it (still 1 rating, now 5)", reRate.data?.donorRating?.avg === 5 && reRate.data.donorRating.count === 1, JSON.stringify(reRate.data));
+  const respR = await api("GET", `/api/requests/${reqR}/responses`, requester.token);
+  const rowRated = respR.data?.accepted?.find((d) => String(d.donorId) === donorR.profileId);
+  check("the requester's donor list shows the rating", rowRated?.review?.stars === 5 && rowRated.rating?.avg === 5, JSON.stringify(rowRated));
+  const seenR = await api("GET", `/api/requests/${reqR}`, donorR.token);
+  check("the donor sees the rating they got", seenR.data?.request?.myDonation?.review?.stars === 5, JSON.stringify(seenR.data?.request?.myDonation));
+  const pubR = await api("GET", `/api/donors/${donorR.profileId}`, stranger.token);
+  check("the donor's public profile shows ★ 5 (1)", pubR.data?.donor?.rating?.avg === 5 && pubR.data.donor.rating.count === 1, JSON.stringify(pubR.data?.donor?.rating));
+
+  // A second request by the same requester, rated 3: average 4 over 2 ratings
+  const reqR3 = await makeRequest(requester, [[donorR2, "accepted"]]);
+  await BloodRequest.updateOne({ _id: reqR3, "matchedDonors.donor": donorR2.profileId }, { $set: { "matchedDonors.$.donor": donorR.profileId } });
+  await DonorProfile.updateOne({ _id: donorR.profileId }, { $unset: { lastDonationDate: 1 } });
+  await Donation.updateMany({ donor: donorR.profileId }, { $set: { donatedAt: new Date(Date.now() - 300 * DAY) } });
+  await api("POST", `/api/requests/${reqR3}/donations/${donorR.profileId}`, requester.token, {});
+  const c3 = await api("POST", `/api/requests/${reqR3}/donations/me`, donorR.token, {});
+  const r3 = await api("PUT", `/api/requests/${reqR3}/donations/${donorR.profileId}/rating`, requester.token, { stars: 3 });
+  check("ratings from several donations are averaged (4.0 over 2)", c3.status === 201 && r3.data?.donorRating?.avg === 4 && r3.data.donorRating.count === 2, `confirm ${c3.status} ${JSON.stringify(r3.data)}`);
+  const undoR = await api("DELETE", `/api/requests/${reqR3}/donations/${donorR.profileId}`, requester.token);
+  const pR = await profile(donorR);
+  check("undoing a donation removes its rating from the average", undoR.status === 200 && pR.ratingAvg === 5 && pR.ratingCount === 1, `status ${undoR.status} avg ${pR.ratingAvg} count ${pR.ratingCount}`);
+
+  console.log("\n— Rating a donor who cancelled —");
+  const donorX = await makeDonor("CancelX");
+  const donorY = await makeDonor("CancelY");
+  const reqX = await makeRequest(requester, [[donorX, "accepted"], [donorY, "accepted"]]);
+  await api("POST", `/api/requests/${reqX}/donations/me/cancel`, donorX.token, { reason: "Got sick" });
+  await api("POST", `/api/requests/${reqX}/donations/${donorY.profileId}/cancel`, requester.token, {});
+  const rX = await api("PUT", `/api/requests/${reqX}/donations/${donorX.profileId}/rating`, requester.token, { stars: 2, comment: "Cancelled late" });
+  check("requester can rate a donor who accepted and then cancelled (200)", rX.status === 200 && rX.data?.donorRating?.avg === 2 && rX.data.donorRating.count === 1, `status ${rX.status} ${JSON.stringify(rX.data)}`);
+  check("  donor is notified", !!(await Notification.findOne({ user: donorX.id, relatedRequest: reqX, title: /2-star rating/ }).lean()));
+  const rY = await api("PUT", `/api/requests/${reqX}/donations/${donorY.profileId}/rating`, requester.token, { stars: 1 });
+  check("but not a donor the requester cancelled themself (409)", rY.status === 409, `status ${rY.status}`);
+  const respX = await api("GET", `/api/requests/${reqX}/responses`, requester.token);
+  const rowX = respX.data?.cancelled?.find((d) => String(d.donorId) === donorX.profileId);
+  check("the cancelled list shows the rating", rowX?.review?.stars === 2 && rowX.rating?.avg === 2, JSON.stringify(rowX));
+  const seenX = await api("GET", `/api/requests/${reqX}`, donorX.token);
+  check("the donor sees the rating on their cancelled donation", seenX.data?.request?.myDonation?.review?.stars === 2, JSON.stringify(seenX.data?.request?.myDonation));
+  const rXs = await api("PUT", `/api/requests/${reqX}/donations/${donorX.profileId}/rating`, stranger.token, { stars: 5 });
+  check("someone else still can't rate (403)", rXs.status === 403, `status ${rXs.status}`);
+
   console.log("\n— Legacy profiles and admin view —");
   const donorD = await makeDonor("Legacy", new Date(Date.now() - 50 * DAY));
   const histD = await api("GET", "/api/donors/me/donations", donorD.token);

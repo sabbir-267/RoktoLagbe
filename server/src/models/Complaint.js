@@ -11,6 +11,12 @@ export const COMPLAINT_CATEGORIES = [
   "app_problem",
   "other",
 ];
+// The same box also takes feedback (suggestions, praise, ideas)
+export const FEEDBACK_CATEGORIES = ["suggestion", "feature_request", "praise", "general_feedback"];
+export const KINDS = ["complaint", "feedback"];
+export const CATEGORIES_BY_KIND = { complaint: COMPLAINT_CATEGORIES, feedback: FEEDBACK_CATEGORIES };
+export const MESSAGE_MIN = { complaint: 20, feedback: 10 };
+
 export const COMPLAINT_STATUSES = ["open", "in_review", "resolved", "dismissed"];
 
 // Short code people can quote, e.g. "RL-7K3P9Q" (no 0/O/1/I to avoid misreading)
@@ -40,9 +46,11 @@ const complaintSchema = new mongoose.Schema(
     contactName: { type: String, trim: true, maxlength: 80 },
     contactPhone: { type: String, trim: true, maxlength: 20 },
     contactEmail: { type: String, trim: true, lowercase: true, maxlength: 120 },
-    category: { type: String, enum: COMPLAINT_CATEGORIES, required: true },
+    kind: { type: String, enum: KINDS, default: "complaint", index: true },
+    category: { type: String, enum: [...COMPLAINT_CATEGORIES, ...FEEDBACK_CATEGORIES], required: true },
+    rating: { type: Number, min: 1, max: 5 }, // feedback only, optional
     subject: { type: String, required: true, trim: true, minlength: 5, maxlength: 120 },
-    message: { type: String, required: true, trim: true, minlength: 20, maxlength: 2000 },
+    message: { type: String, required: true, trim: true, minlength: 10, maxlength: 2000 },
     relatedUrl: {
       type: String,
       trim: true,
@@ -60,6 +68,13 @@ const complaintSchema = new mongoose.Schema(
 complaintSchema.index({ status: 1, createdAt: -1 });
 
 complaintSchema.pre("validate", function () {
+  if (!CATEGORIES_BY_KIND[this.kind]?.includes(this.category)) {
+    this.invalidate("category", "Choose a category");
+  }
+  if (this.message && this.message.length < MESSAGE_MIN[this.kind]) {
+    this.invalidate("message", `Please write at least ${MESSAGE_MIN[this.kind]} characters`);
+  }
+  if (this.kind !== "feedback") this.rating = undefined;
   if (!this.reporter && !this.contactPhone && !this.contactEmail) {
     this.invalidate("contactPhone", "Give a phone number or email so we can reach you");
   }

@@ -46,6 +46,11 @@ export const confirmDonation = (requestId, donorId, donatedAt) =>
 export const undoDonation = (requestId, donorId) =>
   api.delete(`/requests/${requestId}/donations/${donorId}`).then((r) => r.data);
 
+// The requester rates the donor (1-5 stars, optional comment) once the donation is recorded.
+// Rating again changes the earlier rating.
+export const rateDonor = (requestId, donorId, stars, comment) =>
+  api.put(`/requests/${requestId}/donations/${donorId}/rating`, { stars, ...(comment ? { comment } : {}) }).then((r) => r.data);
+
 // Either side calls off an accepted donation that hasn't been recorded
 export const cancelDonation = (requestId, donorId, reason) =>
   api.post(`/requests/${requestId}/donations/${donorId}/cancel`, reason ? { reason } : {}).then((r) => r.data);

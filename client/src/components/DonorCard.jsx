@@ -15,6 +15,7 @@ import MessageButton from "./MessageButton";
 import useT from "../i18n/useT";
 import donors from "../i18n/donors";
 import UserAvatar from "./UserAvatar";
+import { RatingBadge } from "./RatingStars";
 
 export default function DonorCard({ donor, loggedIn }) {
   const location = useLocation();
@@ -98,6 +99,11 @@ export default function DonorCard({ donor, loggedIn }) {
               ? t("eligibleAgainOn", { date: date(donor.nextEligibleDate) })
               : t("donatedRecently")}
         </li>
+        {donor.rating && (
+          <li>
+            <RatingBadge rating={donor.rating} /> <span className="text-xs text-gray-400">{t("fromRequesters")}</span>
+          </li>
+        )}
         <li className="text-gray-500">
           {donor.totalDonations > 0
             ? t("donations", { count: donor.totalDonations })
