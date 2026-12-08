@@ -10,8 +10,12 @@ const bankDonorSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     bloodGroup: { type: String, enum: BLOOD_GROUPS, required: true },
     phone: { type: String, required: true },
+    address: { type: String, trim: true, maxlength: 200 }, // present address
+    // Donations made before the bank started recording them here (from paper records), so the
+    // numbering continues: with 42 earlier, the first record here is the donor's 43rd donation.
+    earlierDonations: { type: Number, default: 0, min: 0 },
     lastDonatedAt: Date, // latest recorded donation, kept in step by the records
-    totalDonations: { type: Number, default: 0, min: 0 },
+    totalDonations: { type: Number, default: 0, min: 0 }, // records here (earlierDonations not included)
     addedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

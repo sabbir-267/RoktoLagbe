@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Users, UserPlus, Search, Pencil, Trash2, HeartHandshake, History, Lock } from "lucide-react";
+import { Users, UserPlus, Search, Pencil, Trash2, HeartHandshake, History, Lock, MapPin } from "lucide-react";
 import { listBankDonors, addBankDonor, updateBankDonor, removeBankDonor } from "../../services/banks";
 import { parseError } from "../../utils/errors";
 import { PHONE_RE, cleanPhone } from "../../utils/phone";
@@ -13,13 +13,14 @@ import Pagination from "../Pagination";
 import RecordBankDonationForm from "./RecordBankDonationForm";
 import BankDonationRecords from "./BankDonationRecords";
 
-const emptyDonor = { name: "", bloodGroup: "", phone: "" };
+const emptyDonor = { name: "", bloodGroup: "", phone: "", address: "" };
 
 function validateDonor(f) {
   const errs = {};
   if (f.name.trim().length < 2) errs.name = "Enter the donor's name";
   if (!f.bloodGroup) errs.bloodGroup = "Choose a blood group";
   if (!PHONE_RE.test(cleanPhone(f.phone))) errs.phone = "Enter a valid mobile number (01XXXXXXXXX)";
+  if (f.address.trim().length > 200) errs.address = "Keep the address under 200 characters";
   return errs;
 }
 
@@ -36,7 +37,12 @@ function DonorForm({ initial = emptyDonor, submitLabel, onSubmit, onCancel }) {
     if (Object.keys(errs).length) return;
     setSaving(true);
     try {
-      await onSubmit({ name: form.name.trim(), bloodGroup: form.bloodGroup, phone: cleanPhone(form.phone) });
+      await onSubmit({
+        name: form.name.trim(),
+        bloodGroup: form.bloodGroup,
+        phone: cleanPhone(form.phone),
+        address: form.address.trim(),
+      });
       setForm(initial);
     } catch {
       /* the caller shows the error */
@@ -46,7 +52,7 @@ function DonorForm({ initial = emptyDonor, submitLabel, onSubmit, onCancel }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-[2fr_1fr_1.5fr_auto] sm:items-start">
+    <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-[2fr_1fr_1.5fr] sm:items-start">
       <FormField
         label="Name"
         value={form.name}
@@ -76,7 +82,17 @@ function DonorForm({ initial = emptyDonor, submitLabel, onSubmit, onCancel }) {
         error={errors.phone}
         onChange={(e) => setForm({ ...form, phone: e.target.value })}
       />
-      <div className="flex gap-2 sm:mt-6">
+      <div className="sm:col-span-3">
+        <FormField
+          label="Present address (optional)"
+          placeholder="e.g. House 12, Road 5, Mirpur, Dhaka"
+          value={form.address}
+          maxLength={200}
+          error={errors.address}
+          onChange={(e) => setForm({ ...form, address: e.target.value })}
+        />
+      </div>
+      <div className="flex gap-2 sm:col-span-3">
         <button
           type="submit"
           disabled={saving}
@@ -159,8 +175,8 @@ export default function BankDonors({ bankId, bankName, onStockChanged }) {
   };
 
   const remove = async (donor) => {
-    const extra = donor.totalDonations
-      ? ` Their ${donor.totalDonations} donation record${donor.totalDonations === 1 ? "" : "s"} will be deleted too.`
+    const extra = donor.recordedDonations
+      ? ` Their ${donor.recordedDonations} donation record${donor.recordedDonations === 1 ? "" : "s"} will be deleted too.`
       : "";
     if (!window.confirm(`Remove ${donor.name} from your donor list?${extra}`)) return;
     try {
@@ -244,9 +260,16 @@ export default function BankDonors({ bankId, bankName, onStockChanged }) {
                         </a>
                         {" · "}
                         {d.totalDonations
-                          ? `${d.totalDonations} donation${d.totalDonations === 1 ? "" : "s"}, last ${formatDate(d.lastDonatedAt)}`
+                          ? `${d.totalDonations} donation${d.totalDonations === 1 ? "" : "s"}${
+                              d.lastDonatedAt ? `, last ${formatDate(d.lastDonatedAt)}` : ""
+                            }`
                           : "No donations recorded"}
                       </p>
+                      {d.address && (
+                        <p className="flex items-start gap-1 text-gray-500">
+                          <MapPin size={13} className="mt-0.5 shrink-0" /> <span>{d.address}</span>
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
                       <button
@@ -319,7 +342,7 @@ export default function BankDonors({ bankId, bankName, onStockChanged }) {
                   {panel === "edit" && (
                     <div className="mt-3 rounded-xl border border-gray-200 p-4">
                       <DonorForm
-                        initial={{ name: d.name, bloodGroup: d.bloodGroup, phone: d.phone }}
+                        initial={{ name: d.name, bloodGroup: d.bloodGroup, phone: d.phone, address: d.address || "" }}
                         submitLabel="Save"
                         onSubmit={(payload) => save(d, payload)}
                         onCancel={() => setOpen(null)}

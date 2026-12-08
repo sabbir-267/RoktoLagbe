@@ -20,7 +20,7 @@ const PHOTO_ERRORS = {
 // Record a donation for one donor from this bank's own list.
 // Name and blood group come from the list; staff add the date, place and an optional picture.
 export default function RecordBankDonationForm({ bankId, bankName, donor, onDone, onCancel }) {
-  const [form, setForm] = useState({ donatedAt: todayInput(), place: bankName || "", addToStock: true });
+  const [form, setForm] = useState({ donatedAt: todayInput(), place: bankName || "", addToStock: true, donorNumber: "" });
   const [photo, setPhoto] = useState(null); // { blob, url }
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -50,6 +50,8 @@ export default function RecordBankDonationForm({ bankId, bankName, donor, onDone
     if (!form.donatedAt) errs.donatedAt = "Enter the date of donation";
     else if (form.donatedAt > todayInput()) errs.donatedAt = "The date can't be in the future";
     if (!form.place.trim()) errs.place = "Enter where the donation took place";
+    const num = form.donorNumber.trim();
+    if (num && !(/^\d+$/.test(num) && +num >= 1 && +num <= 1000)) errs.donorNumber = "Enter a whole number from 1 to 1000";
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -60,6 +62,7 @@ export default function RecordBankDonationForm({ bankId, bankName, donor, onDone
         donatedAt: form.donatedAt,
         place: form.place.trim(),
         addToStock: form.addToStock && !tooOld,
+        ...(form.donorNumber.trim() && { donorNumber: Number(form.donorNumber) }),
       });
       if (photo) {
         try {
@@ -113,6 +116,18 @@ export default function RecordBankDonationForm({ bankId, bankName, donor, onDone
           error={errors.place}
           hint="e.g. your bank, a hospital or a camp"
           onChange={(e) => setForm({ ...form, place: e.target.value })}
+        />
+        <FormField
+          label={`${donor.name.split(" ")[0]}'s donation number (optional)`}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1000}
+          placeholder={`Automatic: ${ordinal(donor.totalDonations + 1)}`}
+          value={form.donorNumber}
+          error={errors.donorNumber}
+          hint="Know it from your records? e.g. 43 if this is their 43rd donation. Later ones continue from it."
+          onChange={(e) => setForm({ ...form, donorNumber: e.target.value })}
         />
       </div>
 

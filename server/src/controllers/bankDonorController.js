@@ -28,11 +28,20 @@ const toDonorDto = (d) => ({
   name: d.name,
   bloodGroup: d.bloodGroup,
   phone: d.phone,
+  address: d.address || "",
   lastDonatedAt: d.lastDonatedAt || null,
   nextEligibleAt: d.lastDonatedAt ? nextEligibleDate(d.lastDonatedAt) : null,
-  totalDonations: d.totalDonations || 0,
+  // All the donor's donations, including the ones before records were kept here
+  totalDonations: (d.totalDonations || 0) + (d.earlierDonations || 0),
+  recordedDonations: d.totalDonations || 0,
+  earlierDonations: d.earlierDonations || 0,
   createdAt: d.createdAt,
 });
+
+const ordinal = (n) => {
+  const v = n % 100;
+  return n + (v >= 11 && v <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+};
 
 const toRecordDto = (r) => ({
   id: r._id,
@@ -51,16 +60,39 @@ const toRecordDto = (r) => ({
 const earlierThan = (r) => ({
   $or: [{ donatedAt: { $lt: r.donatedAt } }, { donatedAt: r.donatedAt, _id: { $lt: r._id } }],
 });
-const withNumbers = async (records) =>
-  Promise.all(
+// A donor's numbers also count their donations from before (earlierDonations)
+const withNumbers = async (records) => {
+  const donors = await BankDonor.find({ _id: { $in: [...new Set(records.map((r) => String(r.donor)))] } })
+    .select("earlierDonations")
+    .lean();
+  const earlier = new Map(donors.map((d) => [String(d._id), d.earlierDonations || 0]));
+  return Promise.all(
     records.map(async (r) => {
       const [bankBefore, donorBefore] = await Promise.all([
         BankDonation.countDocuments({ bloodBank: r.bloodBank, ...earlierThan(r) }),
         BankDonation.countDocuments({ donor: r.donor, ...earlierThan(r) }),
       ]);
-      return { ...toRecordDto(r), number: bankBefore + 1, donorNumber: donorBefore + 1 };
+      return {
+        ...toRecordDto(r),
+        number: bankBefore + 1,
+        donorNumber: donorBefore + 1 + (earlier.get(String(r.donor)) || 0),
+      };
     })
   );
+};
+
+// Staff typed the donor's donation number for a record (e.g. "this was their 43rd").
+// `before` = records of this donor dated before it; the rest are counted as earlier donations.
+const setDonorNumber = async (donor, donorNumber, before) => {
+  const earlierDonations = donorNumber - before - 1;
+  if (earlierDonations < 0) {
+    throw new ApiError(
+      400,
+      `${donor.name} already has ${before} recorded donation${before === 1 ? "" : "s"} before this date, so this can't be earlier than their ${ordinal(before + 1)} donation`
+    );
+  }
+  await BankDonor.updateOne({ _id: donor._id }, { $set: { earlierDonations } });
+};
 
 // The donor must be in THIS bank's list; anyone else (another bank's donor, an app user) is "not found"
 const findOwnDonor = async (bankId, donorId) => {
@@ -103,7 +135,7 @@ export const listBankDonors = asyncHandler(async (req, res) => {
   const q = req.query.q?.trim();
   if (q) {
     const digits = q.replace(/\D/g, "");
-    filter.$or = [{ name: new RegExp(escapeRegex(q), "i") }];
+    filter.$or = [{ name: new RegExp(escapeRegex(q), "i") }, { address: new RegExp(escapeRegex(q), "i") }];
     if (digits.length >= 3) filter.$or.push({ phone: new RegExp(escapeRegex(digits.replace(/^(880|0)/, ""))) });
   }
 
@@ -114,13 +146,14 @@ export const listBankDonors = asyncHandler(async (req, res) => {
   res.json({ success: true, page, limit, total, pages: Math.ceil(total / limit), donors: donors.map(toDonorDto) });
 });
 
-// POST /api/banks/:id/donors   { name, bloodGroup, phone }
+// POST /api/banks/:id/donors   { name, bloodGroup, phone, address? }
 export const addBankDonor = asyncHandler(async (req, res) => {
   const donor = await BankDonor.create({
     bloodBank: req.params.id,
     name: req.body.name.trim(),
     bloodGroup: normalizeBloodGroup(req.body.bloodGroup),
     phone: normalizePhone(req.body.phone),
+    address: req.body.address?.trim() || undefined,
     addedBy: req.user._id,
   }).catch(duplicatePhone);
   res.status(201).json({ success: true, donor: toDonorDto(donor) });
@@ -132,6 +165,7 @@ export const updateBankDonor = asyncHandler(async (req, res) => {
   if (req.body.name !== undefined) donor.name = req.body.name.trim();
   if (req.body.bloodGroup !== undefined) donor.bloodGroup = normalizeBloodGroup(req.body.bloodGroup);
   if (req.body.phone !== undefined) donor.phone = normalizePhone(req.body.phone);
+  if (req.body.address !== undefined) donor.address = req.body.address?.trim() || undefined;
   await donor.save().catch(duplicatePhone);
   res.json({ success: true, donor: toDonorDto(donor) });
 });
@@ -176,7 +210,8 @@ export const listBankDonorDonations = asyncHandler(async (req, res) => {
   res.json({ success: true, page, limit, total, bankTotal, pages: Math.ceil(total / limit), records: await withNumbers(records) });
 });
 
-// POST /api/banks/:id/donor-donations   { donor, donatedAt, place, addToStock }
+// POST /api/banks/:id/donor-donations   { donor, donatedAt, place, addToStock, donorNumber? }
+// donorNumber: the donor's donation number for this one when staff know it (e.g. 43 from paper records)
 // The picture, if any, is uploaded afterwards to .../photo.
 export const recordBankDonorDonation = asyncHandler(async (req, res) => {
   const donor = await findOwnDonor(req.params.id, req.body.donor);
@@ -184,6 +219,10 @@ export const recordBankDonorDonation = asyncHandler(async (req, res) => {
   const addToStock = req.body.addToStock === true;
 
   await checkRestGap(donor, donatedAt);
+  if (req.body.donorNumber) {
+    const before = await BankDonation.countDocuments({ donor: donor._id, donatedAt: { $lt: donatedAt } });
+    await setDonorNumber(donor, req.body.donorNumber, before);
+  }
 
   // Blood from an old donation (past history) has expired, so it is recorded without adding stock
   const expiresAt = defaultExpiry(donatedAt, "whole_blood");
@@ -226,7 +265,7 @@ export const recordBankDonorDonation = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, record: numbered, stockSkipped });
 });
 
-// PATCH /api/banks/:id/donor-donations/:recordId   { donatedAt, place }   Correct a past record
+// PATCH /api/banks/:id/donor-donations/:recordId   { donatedAt, place, donorNumber }   Correct a past record
 export const updateBankDonorDonation = asyncHandler(async (req, res) => {
   const rec = await findOwnRecord(req.params.id, req.params.recordId);
   if (req.body.donatedAt !== undefined) {
@@ -245,6 +284,11 @@ export const updateBankDonorDonation = asyncHandler(async (req, res) => {
     }
   }
   if (req.body.place !== undefined) rec.place = req.body.place.trim() || rec.place;
+  if (req.body.donorNumber) {
+    const donor = await BankDonor.findById(rec.donor).select("name").lean();
+    const before = await BankDonation.countDocuments({ donor: rec.donor, _id: { $ne: rec._id }, ...earlierThan(rec) });
+    await setDonorNumber({ _id: rec.donor, name: donor?.name || rec.name }, req.body.donorNumber, before);
+  }
   await rec.save();
   await syncDonor(rec.donor);
   const [numbered] = await withNumbers([rec]);

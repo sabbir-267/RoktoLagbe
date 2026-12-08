@@ -98,6 +98,8 @@ const donorFields = (isCreate) => {
       .trim().isLength({ min: 2, max: 80 }).withMessage("Name must be 2-80 characters"),
     opt(body("bloodGroup")).custom(isBloodGroup).withMessage("Invalid blood group"),
     mobileRule(opt(body("phone"))),
+    body("address").optional({ values: "null" }).isString().withMessage("Address must be text").bail()
+      .trim().isLength({ max: 200 }).withMessage("Address must be at most 200 characters"),
   ];
 };
 
@@ -121,11 +123,15 @@ const dateRule = (chain) =>
 const placeRule = () =>
   body("place").optional({ values: "falsy" }).isString().bail().trim()
     .isLength({ max: 160 }).withMessage("Place is too long");
+const donorNumberRule = () =>
+  body("donorNumber").optional({ values: "falsy" })
+    .isInt({ min: 1, max: 1000 }).withMessage("Donation number must be a whole number from 1 to 1000").toInt();
 
 const recordRules = [
   body("donor").isMongoId().withMessage("Choose a donor from your list"),
   dateRule(body("donatedAt").exists().withMessage("Enter the date of donation").bail()),
   placeRule(),
+  donorNumberRule(),
   body("addToStock").optional().isBoolean().withMessage("addToStock must be true or false").toBoolean(),
 ];
 
@@ -181,7 +187,7 @@ router.get("/:id/donor-donations", ...own, recordListRules, validate, listBankDo
 router.post("/:id/donor-donations", ...own, recordRules, validate, recordBankDonorDonation);
 router.patch(
   "/:id/donor-donations/:recordId",
-  ...own, recordIdRule, dateRule(body("donatedAt").optional()), placeRule(), validate, updateBankDonorDonation
+  ...own, recordIdRule, dateRule(body("donatedAt").optional()), placeRule(), donorNumberRule(), validate, updateBankDonorDonation
 );
 router.delete("/:id/donor-donations/:recordId", ...own, recordIdRule, validate, removeBankDonorDonation);
 router.get("/:id/donor-donations/:recordId/photo", ...own, recordIdRule, validate, getBankDonationPhoto);

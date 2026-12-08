@@ -15,16 +15,27 @@ import FormField from "../FormField";
 
 // Correct a past record's date or place
 function EditRecord({ bankId, record, onSaved, onCancel }) {
-  const [form, setForm] = useState({ donatedAt: toDateInput(record.donatedAt), place: record.place });
+  const [form, setForm] = useState({
+    donatedAt: toDateInput(record.donatedAt),
+    place: record.place,
+    donorNumber: String(record.donorNumber || ""),
+  });
   const [saving, setSaving] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     if (!form.donatedAt || form.donatedAt > todayInput()) return toast.error("Enter a date that isn't in the future");
     if (!form.place.trim()) return toast.error("Enter where the donation took place");
+    const num = form.donorNumber.trim();
+    if (num && !(/^\d+$/.test(num) && +num >= 1 && +num <= 1000)) {
+      return toast.error("The donation number must be a whole number from 1 to 1000");
+    }
     setSaving(true);
     try {
-      await updateBankDonorDonation(bankId, record.id, { donatedAt: form.donatedAt, place: form.place.trim() });
+      const changes = { donatedAt: form.donatedAt, place: form.place.trim() };
+      // Only send the number when staff changed it, so a date change keeps the automatic numbering
+      if (num && +num !== record.donorNumber) changes.donorNumber = +num;
+      await updateBankDonorDonation(bankId, record.id, changes);
       toast.success("Record updated");
       onSaved();
     } catch (err) {
@@ -36,7 +47,7 @@ function EditRecord({ bankId, record, onSaved, onCancel }) {
 
   return (
     <form onSubmit={submit} noValidate className="mt-3 w-full rounded-xl border border-gray-200 bg-gray-50 p-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <FormField
           label="Date of donation"
           type="date"
@@ -49,6 +60,15 @@ function EditRecord({ bankId, record, onSaved, onCancel }) {
           value={form.place}
           maxLength={160}
           onChange={(e) => setForm({ ...form, place: e.target.value })}
+        />
+        <FormField
+          label={`${record.name.split(" ")[0]}'s donation number`}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1000}
+          value={form.donorNumber}
+          onChange={(e) => setForm({ ...form, donorNumber: e.target.value })}
         />
       </div>
       <div className="mt-3 flex gap-2">

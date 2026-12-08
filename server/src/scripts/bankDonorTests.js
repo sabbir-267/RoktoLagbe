@@ -220,6 +220,35 @@ const run = async () => {
   const aEd = await api("PATCH", `/api/banks/${bankA}/donor-donations/${r1?.id}`, admin.token, { place: "Hacked" });
   check("an admin can't edit it (403)", aEd.status === 403, `status ${aEd.status}`);
 
+  console.log("\n— Present address and the donor's own donation number —");
+  const withAddr = await api("POST", `/api/banks/${bankA}/donors`, staffA.token, {
+    name: "Selina Akter", bloodGroup: "A+", phone: "01911000003", address: "House 12, Road 5, Mirpur, Dhaka",
+  });
+  check("a donor can be added with a present address (201)", withAddr.status === 201 && withAddr.data?.donor?.address === "House 12, Road 5, Mirpur, Dhaka", JSON.stringify(withAddr.data));
+  const selina = withAddr.data?.donor;
+  const byAddr = await api("GET", `/api/banks/${bankA}/donors?q=mirpur`, staffA.token);
+  check("  and found by searching the address", byAddr.data?.donors?.length === 1 && byAddr.data.donors[0].id === selina?.id);
+  const addrEdit = await api("PATCH", `/api/banks/${bankA}/donors/${selina?.id}`, staffA.token, { address: "Uttara, Dhaka" });
+  check("  and the address can be changed", addrEdit.data?.donor?.address === "Uttara, Dhaka", JSON.stringify(addrEdit.data));
+  const longAddr = await api("PATCH", `/api/banks/${bankA}/donors/${selina?.id}`, staffA.token, { address: "x".repeat(201) });
+  check("  but not longer than 200 characters (400)", longAddr.status === 400, `status ${longAddr.status}`);
+
+  const n43 = await api("POST", `/api/banks/${bankA}/donor-donations`, staffA.token, { donor: selina?.id, donatedAt: isoDay(200 * DAY), donorNumber: 43 });
+  check("staff record a donation as the donor's 43rd (201)", n43.status === 201 && n43.data?.record?.donorNumber === 43, `status ${n43.status} ${JSON.stringify(n43.data)}`);
+  const n44 = await api("POST", `/api/banks/${bankA}/donor-donations`, staffA.token, { donor: selina?.id, donatedAt: isoDay(30 * DAY) });
+  check("  the next one continues as the 44th", n44.data?.record?.donorNumber === 44, JSON.stringify(n44.data?.record));
+  const sel = (await api("GET", `/api/banks/${bankA}/donors?q=selina`, staffA.token)).data?.donors?.[0];
+  check("  the donor's total counts the earlier donations (44, 2 recorded here)", sel?.totalDonations === 44 && sel.recordedDonations === 2 && sel.earlierDonations === 42, JSON.stringify(sel));
+  const tooLow = await api("PATCH", `/api/banks/${bankA}/donor-donations/${n44.data?.record?.id}`, staffA.token, { donorNumber: 1 });
+  check("a number lower than the records before it is refused (400)", tooLow.status === 400 && /1 recorded donation before/.test(tooLow.data?.message || ""), `status ${tooLow.status} ${tooLow.data?.message}`);
+  const fix = await api("PATCH", `/api/banks/${bankA}/donor-donations/${n43.data?.record?.id}`, staffA.token, { donorNumber: 40 });
+  check("staff correct the number on a past record (now 40th, next 41st)", fix.status === 200 && fix.data?.record?.donorNumber === 40, JSON.stringify(fix.data));
+  const selRecs = await api("GET", `/api/banks/${bankA}/donor-donations?donor=${selina?.id}`, staffA.token);
+  check("  every record of the donor follows", selRecs.data?.records?.map((r) => r.donorNumber).join(",") === "41,40", JSON.stringify(selRecs.data?.records?.map((r) => r.donorNumber)));
+  const badNum = await api("POST", `/api/banks/${bankA}/donor-donations`, staffA.token, { donor: selina?.id, donatedAt: isoDay(0), donorNumber: 0.5 });
+  check("the number must be a whole number (400)", badNum.status === 400, `status ${badNum.status}`);
+  await api("DELETE", `/api/banks/${bankA}/donors/${selina?.id}`, staffA.token);
+
   console.log("\n— Optional picture —");
   const up = await api("PUT", `/api/banks/${bankA}/donor-donations/${r1?.id}/photo`, staffA.token, PNG, "image/png");
   check("staff attach a picture (200)", up.status === 200 && up.data?.record?.hasPhoto === true, `status ${up.status} ${JSON.stringify(up.data)}`);
