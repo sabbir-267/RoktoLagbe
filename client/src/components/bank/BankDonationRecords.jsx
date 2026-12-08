@@ -13,12 +13,13 @@ import Pagination from "../Pagination";
 import DonationPhoto from "./DonationPhoto";
 import FormField from "../FormField";
 
-// Correct a past record's date or place
+// Correct a past record's date, place or numbers
 function EditRecord({ bankId, record, onSaved, onCancel }) {
   const [form, setForm] = useState({
     donatedAt: toDateInput(record.donatedAt),
     place: record.place,
     donorNumber: String(record.donorNumber || ""),
+    number: String(record.number || ""),
   });
   const [saving, setSaving] = useState(false);
 
@@ -30,11 +31,16 @@ function EditRecord({ bankId, record, onSaved, onCancel }) {
     if (num && !(/^\d+$/.test(num) && +num >= 1 && +num <= 1000)) {
       return toast.error("The donation number must be a whole number from 1 to 1000");
     }
+    const serial = form.number.trim();
+    if (serial && !(/^\d+$/.test(serial) && +serial >= 1 && +serial <= 1000000)) {
+      return toast.error("The serial number must be a whole number of 1 or more");
+    }
     setSaving(true);
     try {
       const changes = { donatedAt: form.donatedAt, place: form.place.trim() };
       // Only send the number when staff changed it, so a date change keeps the automatic numbering
       if (num && +num !== record.donorNumber) changes.donorNumber = +num;
+      if (serial && +serial !== record.number) changes.number = +serial;
       await updateBankDonorDonation(bankId, record.id, changes);
       toast.success("Record updated");
       onSaved();
@@ -47,7 +53,16 @@ function EditRecord({ bankId, record, onSaved, onCancel }) {
 
   return (
     <form onSubmit={submit} noValidate className="mt-3 w-full rounded-xl border border-gray-200 bg-gray-50 p-3">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField
+          label="Serial number (#)"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          value={form.number}
+          onChange={(e) => setForm({ ...form, number: e.target.value })}
+          hint="The bank's donation number. Later records continue from it."
+        />
         <FormField
           label="Date of donation"
           type="date"
@@ -175,7 +190,7 @@ export default function BankDonationRecords({ bankId, donorId, refreshKey = 0, o
     <div>
       {!compact && (
         <p className="mb-1 text-sm font-semibold text-gray-700">
-          {res.bankTotal} donation{res.bankTotal === 1 ? "" : "s"} recorded in total
+          {res.bankTotal} donation{res.bankTotal === 1 ? "" : "s"} in total
         </p>
       )}
       <ul className="divide-y divide-gray-100">

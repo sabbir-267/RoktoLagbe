@@ -17,6 +17,9 @@ const bloodBankSchema = new mongoose.Schema(
     openingHours: String,
     is24Hours: { type: Boolean, default: false },
     isApproved: { type: Boolean, default: false }, // admin approval
+    // Donations of the bank's own donors made before it kept records here, so a record's
+    // serial (#) can carry on from paper records (staff set it, e.g. "this was our 130th")
+    earlierDonorDonations: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );

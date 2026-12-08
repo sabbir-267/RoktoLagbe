@@ -126,12 +126,16 @@ const placeRule = () =>
 const donorNumberRule = () =>
   body("donorNumber").optional({ values: "falsy" })
     .isInt({ min: 1, max: 1000 }).withMessage("Donation number must be a whole number from 1 to 1000").toInt();
+const bankNumberRule = () =>
+  body("number").optional({ values: "falsy" })
+    .isInt({ min: 1, max: 1000000 }).withMessage("Serial number must be a whole number from 1 to 1000000").toInt();
 
 const recordRules = [
   body("donor").isMongoId().withMessage("Choose a donor from your list"),
   dateRule(body("donatedAt").exists().withMessage("Enter the date of donation").bail()),
   placeRule(),
   donorNumberRule(),
+  bankNumberRule(),
   body("addToStock").optional().isBoolean().withMessage("addToStock must be true or false").toBoolean(),
 ];
 
@@ -187,7 +191,7 @@ router.get("/:id/donor-donations", ...own, recordListRules, validate, listBankDo
 router.post("/:id/donor-donations", ...own, recordRules, validate, recordBankDonorDonation);
 router.patch(
   "/:id/donor-donations/:recordId",
-  ...own, recordIdRule, dateRule(body("donatedAt").optional()), placeRule(), donorNumberRule(), validate, updateBankDonorDonation
+  ...own, recordIdRule, dateRule(body("donatedAt").optional()), placeRule(), donorNumberRule(), bankNumberRule(), validate, updateBankDonorDonation
 );
 router.delete("/:id/donor-donations/:recordId", ...own, recordIdRule, validate, removeBankDonorDonation);
 router.get("/:id/donor-donations/:recordId/photo", ...own, recordIdRule, validate, getBankDonationPhoto);

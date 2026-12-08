@@ -249,6 +249,25 @@ const run = async () => {
   check("the number must be a whole number (400)", badNum.status === 400, `status ${badNum.status}`);
   await api("DELETE", `/api/banks/${bankA}/donors/${selina?.id}`, staffA.token);
 
+  console.log("\n— The bank's serial number (#) —");
+  const before130 = (await api("GET", `/api/banks/${bankA}/donor-donations`, staffA.token)).data;
+  const recs = before130?.records || [];
+  const [newest, second2] = recs;
+  const oldest = recs[recs.length - 1];
+  const s130 = await api("PATCH", `/api/banks/${bankA}/donor-donations/${newest?.id}`, staffA.token, { number: 130 });
+  check("staff change the newest record's serial to #130 (200)", s130.status === 200 && s130.data?.record?.number === 130, `status ${s130.status} ${JSON.stringify(s130.data)}`);
+  const after130 = (await api("GET", `/api/banks/${bankA}/donor-donations`, staffA.token)).data;
+  check("  the records before it follow (#129 …) and the total counts the earlier ones",
+    after130?.records?.[1]?.id === second2?.id && after130.records[1].number === 129 && after130.bankTotal === 130 &&
+      after130.bankRecorded === recs.length && after130.bankEarlier === 130 - recs.length,
+    JSON.stringify({ n: after130?.records?.map((r) => r.number), t: after130?.bankTotal }));
+  const sLow = await api("PATCH", `/api/banks/${bankA}/donor-donations/${second2?.id}`, staffA.token, { number: 1 });
+  check("a serial lower than the records before it is refused (400)", sLow.status === 400, `status ${sLow.status} ${sLow.data?.message}`);
+  const xSerial = await api("PATCH", `/api/banks/${bankA}/donor-donations/${newest?.id}`, staffB.token, { number: 5 });
+  check("another bank's staff can't change it (403)", xSerial.status === 403, `status ${xSerial.status}`);
+  const sBack = await api("PATCH", `/api/banks/${bankA}/donor-donations/${oldest?.id}`, staffA.token, { number: 1 });
+  check("setting the oldest back to #1 restores the plain numbering", sBack.status === 200 && sBack.data?.record?.number === 1, JSON.stringify(sBack.data));
+
   console.log("\n— Optional picture —");
   const up = await api("PUT", `/api/banks/${bankA}/donor-donations/${r1?.id}/photo`, staffA.token, PNG, "image/png");
   check("staff attach a picture (200)", up.status === 200 && up.data?.record?.hasPhoto === true, `status ${up.status} ${JSON.stringify(up.data)}`);
