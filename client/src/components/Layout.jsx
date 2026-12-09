@@ -20,6 +20,9 @@ const TITLES = [
   [/^\/eligibility/, "titleEligibility"],
   [/^\/leaderboard/, "titleLeaderboard"],
   [/^\/complaints/, "titleComplaints"],
+  [/^\/support/, "titleSupport"],
+  [/^\/lifeline-fund/, "titleFund"],
+  [/^\/volunteer/, "titleVolunteer"],
   [/^\/feed\/user\/[^/]+/, "titleUserPosts"],
   [/^\/feed\/[^/]+/, "titlePost"],
   [/^\/feed/, "titleFeed"],
@@ -45,7 +48,7 @@ const TITLES = [
 ];
 
 export default function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { t } = useT(layout);
 
   useEffect(() => {
@@ -72,7 +75,9 @@ export default function Layout() {
         <Outlet />
       </main>
       {!pathname.startsWith("/messages") && <Footer />}
-      {!pathname.startsWith("/messages") && <AssistantWidget />}
+      {/* Chat screens keep the corner free for their send button */}
+      {!pathname.startsWith("/messages") && !pathname.startsWith("/support") &&
+        !(pathname.startsWith("/admin") && search.includes("tab=support")) && <AssistantWidget />}
       <SessionTimeout />
     </div>
   );

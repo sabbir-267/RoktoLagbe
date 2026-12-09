@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Trophy, Medal, BadgeCheck, Droplets, Users, HeartPulse, Info } from "lucide-react";
+import { Trophy, Medal, Droplets, Users, HeartPulse, Info } from "lucide-react";
+import VerifiedTick from "../components/VerifiedTick";
 import { useAuth } from "../context/AuthContext";
 import { becomeDonorLink } from "../utils/donorCta";
 import { getLeaderboard } from "../services/donors";
@@ -60,7 +61,7 @@ function PodiumCard({ leader }) {
         <p className="mt-3 text-xs font-bold uppercase tracking-wide text-gray-400">{t(p.label)}</p>
         <p className="mt-1 flex items-center gap-1 font-semibold text-gray-900">
           <span className="max-w-[12rem] truncate">{leader.name}</span>
-          {leader.isVerified && <BadgeCheck size={16} className="shrink-0 text-brand-blue" aria-label={t("verifiedDonor")} />}
+          {leader.isVerified && <VerifiedTick size={16} label={t("verifiedDonor")} />}
         </p>
         <p className="text-sm text-gray-500">
           <span className="font-bold text-brand-red">{leader.bloodGroup}</span> · {dist(leader.district)}
@@ -261,7 +262,7 @@ export default function Leaderboard() {
                               <div className="min-w-0">
                                 <p className="flex items-center gap-1 font-semibold text-gray-900">
                                   <span className="truncate">{l.name}</span>
-                                  {l.isVerified && <BadgeCheck size={14} className="shrink-0 text-brand-blue" aria-label={t("verifiedDonor")} />}
+                                  {l.isVerified && <VerifiedTick size={14} label={t("verifiedDonor")} />}
                                 </p>
                                 <p className="text-xs text-gray-500">{dist(l.district)}</p>
                               </div>

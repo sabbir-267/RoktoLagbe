@@ -9,6 +9,15 @@
       content="RoktoLagbe connects blood donors, patients and blood banks across Bangladesh. Find donors by blood group and district, post urgent requests and check live blood bank stock."
     />
     <meta name="theme-color" content="#b3202f" />
+    <script>
+      // Apply the saved light/dark theme before the page paints
+      try {
+        if (localStorage.getItem("rokto_theme") === "dark") {
+          document.documentElement.classList.add("dark");
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#0b111d");
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/jpeg" href="/logo.jpeg" />
     <link rel="apple-touch-icon" href="/logo.jpeg" />
     <meta property="og:title" content="RoktoLagbe | Donate blood. Save lives." />

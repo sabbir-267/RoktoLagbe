@@ -51,6 +51,239 @@
   }
 }
 
+/* ---------- Dark mode ----------
+   The toggle puts class "dark" on <html>. Instead of a dark: variant on every element, the
+   palette itself is swapped: greys flip (light text, dark surfaces), "white" becomes the dark
+   card colour, light tints (50–300) become dark tints and deep shades (700–950) become light
+   text. Mid shades (400–600) stay, so solid buttons keep their colour. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html.dark {
+    color-scheme: dark;
+    --dark-card: #141b2b;
+    --color-surface: #0b111d;
+    --color-white: var(--dark-card);
+    --color-gray-50: #1a2233;
+    --color-gray-100: #222b3d;
+    --color-gray-200: #2c3649;
+    --color-gray-300: #3a4559;
+    --color-gray-400: #7d879b;
+    --color-gray-500: #969fb2;
+    --color-gray-600: #b0b8c8;
+    --color-gray-700: #c8cfdb;
+    --color-gray-800: #dde2eb;
+    --color-gray-900: #eef1f6;
+    --color-gray-950: #f8fafc;
+    --color-slate-100: #222b3d;
+    --color-slate-300: #3a4559;
+    --color-slate-400: #7d879b;
+    --color-slate-700: #c8cfdb;
+    --color-red-50: color-mix(in oklab, #ef4444 13%, var(--dark-card));
+    --color-red-100: color-mix(in oklab, #ef4444 22%, var(--dark-card));
+    --color-red-200: color-mix(in oklab, #ef4444 34%, var(--dark-card));
+    --color-red-300: color-mix(in oklab, #ef4444 48%, var(--dark-card));
+    --color-red-700: #fca5a5;
+    --color-red-800: #fecaca;
+    --color-red-900: #fee2e2;
+    --color-red-950: #fef2f2;
+    --color-rose-50: color-mix(in oklab, #f43f5e 13%, var(--dark-card));
+    --color-rose-100: color-mix(in oklab, #f43f5e 22%, var(--dark-card));
+    --color-rose-200: color-mix(in oklab, #f43f5e 34%, var(--dark-card));
+    --color-rose-300: color-mix(in oklab, #f43f5e 48%, var(--dark-card));
+    --color-rose-700: #fda4af;
+    --color-rose-800: #fecdd3;
+    --color-rose-900: #ffe4e6;
+    --color-rose-950: #fff1f2;
+    --color-pink-50: color-mix(in oklab, #ec4899 13%, var(--dark-card));
+    --color-pink-100: color-mix(in oklab, #ec4899 22%, var(--dark-card));
+    --color-pink-200: color-mix(in oklab, #ec4899 34%, var(--dark-card));
+    --color-pink-300: color-mix(in oklab, #ec4899 48%, var(--dark-card));
+    --color-pink-700: #f9a8d4;
+    --color-pink-800: #fbcfe8;
+    --color-pink-900: #fce7f3;
+    --color-pink-950: #fdf2f8;
+    --color-orange-50: color-mix(in oklab, #f97316 13%, var(--dark-card));
+    --color-orange-100: color-mix(in oklab, #f97316 22%, var(--dark-card));
+    --color-orange-200: color-mix(in oklab, #f97316 34%, var(--dark-card));
+    --color-orange-300: color-mix(in oklab, #f97316 48%, var(--dark-card));
+    --color-orange-700: #fdba74;
+    --color-orange-800: #fed7aa;
+    --color-orange-900: #ffedd5;
+    --color-orange-950: #fff7ed;
+    --color-amber-50: color-mix(in oklab, #f59e0b 13%, var(--dark-card));
+    --color-amber-100: color-mix(in oklab, #f59e0b 22%, var(--dark-card));
+    --color-amber-200: color-mix(in oklab, #f59e0b 34%, var(--dark-card));
+    --color-amber-300: color-mix(in oklab, #f59e0b 48%, var(--dark-card));
+    --color-amber-700: #fcd34d;
+    --color-amber-800: #fde68a;
+    --color-amber-900: #fef3c7;
+    --color-amber-950: #fffbeb;
+    --color-yellow-50: color-mix(in oklab, #eab308 13%, var(--dark-card));
+    --color-yellow-100: color-mix(in oklab, #eab308 22%, var(--dark-card));
+    --color-yellow-200: color-mix(in oklab, #eab308 34%, var(--dark-card));
+    --color-yellow-300: color-mix(in oklab, #eab308 48%, var(--dark-card));
+    --color-yellow-700: #fde047;
+    --color-yellow-800: #fef08a;
+    --color-yellow-900: #fef9c3;
+    --color-yellow-950: #fefce8;
+    --color-green-50: color-mix(in oklab, #22c55e 13%, var(--dark-card));
+    --color-green-100: color-mix(in oklab, #22c55e 22%, var(--dark-card));
+    --color-green-200: color-mix(in oklab, #22c55e 34%, var(--dark-card));
+    --color-green-300: color-mix(in oklab, #22c55e 48%, var(--dark-card));
+    --color-green-700: #86efac;
+    --color-green-800: #bbf7d0;
+    --color-green-900: #dcfce7;
+    --color-green-950: #f0fdf4;
+    --color-emerald-50: color-mix(in oklab, #10b981 13%, var(--dark-card));
+    --color-emerald-100: color-mix(in oklab, #10b981 22%, var(--dark-card));
+    --color-emerald-200: color-mix(in oklab, #10b981 34%, var(--dark-card));
+    --color-emerald-300: color-mix(in oklab, #10b981 48%, var(--dark-card));
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-800: #a7f3d0;
+    --color-emerald-900: #d1fae5;
+    --color-emerald-950: #ecfdf5;
+    --color-teal-50: color-mix(in oklab, #14b8a6 13%, var(--dark-card));
+    --color-teal-100: color-mix(in oklab, #14b8a6 22%, var(--dark-card));
+    --color-teal-200: color-mix(in oklab, #14b8a6 34%, var(--dark-card));
+    --color-teal-300: color-mix(in oklab, #14b8a6 48%, var(--dark-card));
+    --color-teal-700: #5eead4;
+    --color-teal-800: #99f6e4;
+    --color-teal-900: #ccfbf1;
+    --color-teal-950: #f0fdfa;
+    --color-sky-50: color-mix(in oklab, #0ea5e9 13%, var(--dark-card));
+    --color-sky-100: color-mix(in oklab, #0ea5e9 22%, var(--dark-card));
+    --color-sky-200: color-mix(in oklab, #0ea5e9 34%, var(--dark-card));
+    --color-sky-300: color-mix(in oklab, #0ea5e9 48%, var(--dark-card));
+    --color-sky-700: #7dd3fc;
+    --color-sky-800: #bae6fd;
+    --color-sky-900: #e0f2fe;
+    --color-sky-950: #f0f9ff;
+    --color-blue-50: color-mix(in oklab, #3b82f6 13%, var(--dark-card));
+    --color-blue-100: color-mix(in oklab, #3b82f6 22%, var(--dark-card));
+    --color-blue-200: color-mix(in oklab, #3b82f6 34%, var(--dark-card));
+    --color-blue-300: color-mix(in oklab, #3b82f6 48%, var(--dark-card));
+    --color-blue-700: #93c5fd;
+    --color-blue-800: #bfdbfe;
+    --color-blue-900: #dbeafe;
+    --color-blue-950: #eff6ff;
+    --color-indigo-50: color-mix(in oklab, #6366f1 13%, var(--dark-card));
+    --color-indigo-100: color-mix(in oklab, #6366f1 22%, var(--dark-card));
+    --color-indigo-200: color-mix(in oklab, #6366f1 34%, var(--dark-card));
+    --color-indigo-300: color-mix(in oklab, #6366f1 48%, var(--dark-card));
+    --color-indigo-700: #a5b4fc;
+    --color-indigo-800: #c7d2fe;
+    --color-indigo-900: #e0e7ff;
+    --color-indigo-950: #eef2ff;
+    --color-purple-50: color-mix(in oklab, #a855f7 13%, var(--dark-card));
+    --color-purple-100: color-mix(in oklab, #a855f7 22%, var(--dark-card));
+    --color-purple-200: color-mix(in oklab, #a855f7 34%, var(--dark-card));
+    --color-purple-300: color-mix(in oklab, #a855f7 48%, var(--dark-card));
+    --color-purple-700: #d8b4fe;
+    --color-purple-800: #e9d5ff;
+    --color-purple-900: #f3e8ff;
+    --color-purple-950: #faf5ff;
+  }
+}
+
+/* Text and lines that must stay white or keep contrast on dark surfaces.
+   :where() keeps these at a utility's own weight, so hover:… classes still win. */
+@layer utilities {
+  :where(.dark) .text-white, :where(.dark) .hover\:text-white:hover { color: #fff; }
+  :where(.dark) .btn-primary { color: #fff; }
+  :where(.dark) .text-black { color: #f8fafc; }
+  :where(.dark) .ring-white { --tw-ring-color: #fff; }
+  :where(.dark) .ring-white\/20 { --tw-ring-color: rgb(255 255 255 / 0.2); }
+  :where(.dark) .ring-white\/50 { --tw-ring-color: rgb(255 255 255 / 0.5); }
+  :where(.dark) .ring-white\/60 { --tw-ring-color: rgb(255 255 255 / 0.6); }
+  :where(.dark) .border-white\/60 { border-color: rgb(255 255 255 / 0.6); }
+  :where(.dark) .bg-white\/10, :where(.dark) .hover\:bg-white\/10:hover { background-color: rgb(255 255 255 / 0.1); }
+  :where(.dark) .bg-white\/15 { background-color: rgb(255 255 255 / 0.15); }
+  :where(.dark) .hover\:bg-white\/20:hover { background-color: rgb(255 255 255 / 0.2); }
+  :where(.dark) .bg-gray-900\/50 { background-color: rgb(3 7 18 / 0.6); }
+  :where(.dark) .hover\:bg-gray-800:hover { background-color: #1f2937; }
+  :where(.dark) .hover\:bg-green-700:hover { background-color: #15803d; }
+  :where(.dark) .hover\:bg-amber-700:hover { background-color: #b45309; }
+  :where(.dark) .text-brand-red, :where(.dark) .hover\:text-brand-red:hover { color: #f2737e; }
+  :where(.dark) .text-brand-red-dark, :where(.dark) .hover\:text-brand-red-dark:hover { color: #f79aa2; }
+  :where(.dark) .text-brand-blue, :where(.dark) .hover\:text-brand-blue:hover { color: #82b4ee; }
+  :where(.dark) .text-brand-blue-dark, :where(.dark) .hover\:text-brand-blue-dark:hover { color: #a9cbf4; }
+  :where(.dark) .text-red-600, :where(.dark) .hover\:text-red-600:hover { color: #f87171; }
+  :where(.dark) .text-rose-600, :where(.dark) .hover\:text-rose-600:hover { color: #fb7185; }
+  :where(.dark) .text-pink-600, :where(.dark) .hover\:text-pink-600:hover { color: #f472b6; }
+  :where(.dark) .text-orange-600, :where(.dark) .hover\:text-orange-600:hover { color: #fb923c; }
+  :where(.dark) .text-amber-600, :where(.dark) .hover\:text-amber-600:hover { color: #fbbf24; }
+  :where(.dark) .text-yellow-600, :where(.dark) .hover\:text-yellow-600:hover { color: #facc15; }
+  :where(.dark) .text-green-600, :where(.dark) .hover\:text-green-600:hover { color: #4ade80; }
+  :where(.dark) .text-emerald-600, :where(.dark) .hover\:text-emerald-600:hover { color: #34d399; }
+  :where(.dark) .text-teal-600, :where(.dark) .hover\:text-teal-600:hover { color: #2dd4bf; }
+  :where(.dark) .text-sky-600, :where(.dark) .hover\:text-sky-600:hover { color: #38bdf8; }
+  :where(.dark) .text-blue-600, :where(.dark) .hover\:text-blue-600:hover { color: #60a5fa; }
+  :where(.dark) .text-indigo-600, :where(.dark) .hover\:text-indigo-600:hover { color: #818cf8; }
+  :where(.dark) .text-purple-600, :where(.dark) .hover\:text-purple-600:hover { color: #c084fc; }
+  /* Light tints used as TEXT sit on coloured panels (the red hero), so they stay light */
+  :where(.dark) .text-red-50 { color: #fef2f2; }
+  :where(.dark) .text-red-100 { color: #fee2e2; }
+  :where(.dark) .text-red-200 { color: #fecaca; }
+  :where(.dark) .text-red-300 { color: #fca5a5; }
+  :where(.dark) .text-rose-50 { color: #fff1f2; }
+  :where(.dark) .text-rose-100 { color: #ffe4e6; }
+  :where(.dark) .text-rose-200 { color: #fecdd3; }
+  :where(.dark) .text-rose-300 { color: #fda4af; }
+  :where(.dark) .text-pink-50 { color: #fdf2f8; }
+  :where(.dark) .text-pink-100 { color: #fce7f3; }
+  :where(.dark) .text-pink-200 { color: #fbcfe8; }
+  :where(.dark) .text-pink-300 { color: #f9a8d4; }
+  :where(.dark) .text-orange-50 { color: #fff7ed; }
+  :where(.dark) .text-orange-100 { color: #ffedd5; }
+  :where(.dark) .text-orange-200 { color: #fed7aa; }
+  :where(.dark) .text-orange-300 { color: #fdba74; }
+  :where(.dark) .text-amber-50 { color: #fffbeb; }
+  :where(.dark) .text-amber-100 { color: #fef3c7; }
+  :where(.dark) .text-amber-200 { color: #fde68a; }
+  :where(.dark) .text-amber-300 { color: #fcd34d; }
+  :where(.dark) .text-yellow-50 { color: #fefce8; }
+  :where(.dark) .text-yellow-100 { color: #fef9c3; }
+  :where(.dark) .text-yellow-200 { color: #fef08a; }
+  :where(.dark) .text-yellow-300 { color: #fde047; }
+  :where(.dark) .text-green-50 { color: #f0fdf4; }
+  :where(.dark) .text-green-100 { color: #dcfce7; }
+  :where(.dark) .text-green-200 { color: #bbf7d0; }
+  :where(.dark) .text-green-300 { color: #86efac; }
+  :where(.dark) .text-emerald-50 { color: #ecfdf5; }
+  :where(.dark) .text-emerald-100 { color: #d1fae5; }
+  :where(.dark) .text-emerald-200 { color: #a7f3d0; }
+  :where(.dark) .text-emerald-300 { color: #6ee7b7; }
+  :where(.dark) .text-teal-50 { color: #f0fdfa; }
+  :where(.dark) .text-teal-100 { color: #ccfbf1; }
+  :where(.dark) .text-teal-200 { color: #99f6e4; }
+  :where(.dark) .text-teal-300 { color: #5eead4; }
+  :where(.dark) .text-sky-50 { color: #f0f9ff; }
+  :where(.dark) .text-sky-100 { color: #e0f2fe; }
+  :where(.dark) .text-sky-200 { color: #bae6fd; }
+  :where(.dark) .text-sky-300 { color: #7dd3fc; }
+  :where(.dark) .text-blue-50 { color: #eff6ff; }
+  :where(.dark) .text-blue-100 { color: #dbeafe; }
+  :where(.dark) .text-blue-200 { color: #bfdbfe; }
+  :where(.dark) .text-blue-300 { color: #93c5fd; }
+  :where(.dark) .text-indigo-50 { color: #eef2ff; }
+  :where(.dark) .text-indigo-100 { color: #e0e7ff; }
+  :where(.dark) .text-indigo-200 { color: #c7d2fe; }
+  :where(.dark) .text-indigo-300 { color: #a5b4fc; }
+  :where(.dark) .text-purple-50 { color: #faf5ff; }
+  :where(.dark) .text-purple-100 { color: #f3e8ff; }
+  :where(.dark) .text-purple-200 { color: #e9d5ff; }
+  :where(.dark) .text-purple-300 { color: #d8b4fe; }
+  :where(.dark) .text-red-50\/90 { color: rgb(254 242 242 / 0.9); }
+  :where(.dark) .leaflet-container { filter: brightness(0.85); }
+}
+
+/* Lifeline Fund: time left for the supporter on screen */
+@keyframes lf-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

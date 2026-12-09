@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { BadgeCheck, BellRing, MapPin, Phone, MessageCircle, RefreshCw, Users, CheckCircle2, HeartHandshake, XCircle, Hourglass } from "lucide-react";
+import { BellRing, MapPin, Phone, MessageCircle, RefreshCw, Users, CheckCircle2, HeartHandshake, XCircle, Hourglass } from "lucide-react";
+import VerifiedTick from "./VerifiedTick";
 import { getMatches, notifyMatches, getResponses, confirmDonation, undoDonation, cancelDonation, rateDonor } from "../services/requests";
 import { Stars, StarPicker, RatingBadge } from "./RatingStars";
 import { useChatEvent } from "../context/MessagesContext";
@@ -323,7 +324,7 @@ export default function DonorMatches({ requestId, active, part, refreshKey = 0, 
               <p className="flex items-center gap-2 font-semibold text-gray-900">
                 <UserAvatar name={d.name} src={d.avatar} size="h-8 w-8 text-xs" />
                 {d.name}
-                {d.isVerified && <BadgeCheck size={16} className="text-brand-blue" aria-label={t("verifiedDonor")} />}
+                {d.isVerified && <VerifiedTick size={16} label={t("verifiedDonor")} />}
                 <RatingBadge rating={d.rating} className="ml-auto" />
               </p>
               <p className="text-sm text-gray-500">
@@ -493,7 +494,7 @@ export default function DonorMatches({ requestId, active, part, refreshKey = 0, 
                           <p className="flex flex-wrap items-center gap-x-2 font-semibold text-gray-900">
                             <span className="flex items-center gap-1">
                               {m.name || t("donor")}
-                              {m.isVerified && <BadgeCheck size={16} className="text-brand-blue" aria-label={t("verifiedDonor")} />}
+                              {m.isVerified && <VerifiedTick size={16} label={t("verifiedDonor")} />}
                             </span>
                             {state && (
                               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${RESPONSE[state]}`}>

@@ -13,6 +13,8 @@ import StatCounter from "../components/StatCounter";
 import RequestCard from "../components/RequestCard";
 import useT from "../i18n/useT";
 import dict from "../i18n/home";
+import fundDict from "../i18n/fund";
+import { HandHeart } from "lucide-react";
 
 const steps = [
   { icon: Search, key: "stepSearch" },
@@ -31,6 +33,7 @@ const trust = ["trustFree", "trustConsent", "trustDistricts"];
 
 export default function Home() {
   const { t, n } = useT(dict);
+  const { t: tf } = useT(fundDict);
   const { user } = useAuth();
   const donorLink = becomeDonorLink(user); // hidden for people who are already donors
   const [stats, setStats] = useState(null);
@@ -197,6 +200,22 @@ export default function Home() {
               {t("whoCanDonate")}
             </Link>
           </div>
+        </div>
+      </section>
+
+      {/* Lifeline Fund invitation */}
+      <section className="mx-auto max-w-6xl px-4 pb-4 pt-10">
+        <div className="card flex flex-col items-center gap-5 p-6 text-center md:flex-row md:p-8 md:text-left">
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-brand-red">
+            <HandHeart size={32} />
+          </span>
+          <div className="flex-1">
+            <p className="text-sm font-semibold uppercase tracking-wide text-brand-red">{tf("name")}</p>
+            <p className="mt-1 text-lg font-semibold text-gray-900 md:text-xl">{tf("quote")}</p>
+          </div>
+          <Link to="/lifeline-fund" className="btn-primary shrink-0 px-6 py-3 text-base">
+            {tf("giveNow")}
+          </Link>
         </div>
       </section>
     </>

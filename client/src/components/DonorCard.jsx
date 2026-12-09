@@ -1,7 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
-  BadgeCheck,
   MapPin,
   Phone,
   MessageCircle,
@@ -10,6 +9,7 @@ import {
   Users,
   Lock,
 } from "lucide-react";
+import VerifiedTick from "./VerifiedTick";
 import { toWhatsAppNumber } from "../utils/phone";
 import MessageButton from "./MessageButton";
 import useT from "../i18n/useT";
@@ -52,11 +52,7 @@ export default function DonorCard({ donor, loggedIn }) {
           <h3 className="flex items-center gap-1 font-semibold text-gray-900">
             <span className="truncate">{donor.name}</span>
             {donor.verified && (
-              <BadgeCheck
-                size={18}
-                className="shrink-0 text-brand-blue"
-                aria-label={t("verifiedDonor")}
-              />
+              <VerifiedTick size={18} label={t("verifiedDonor")} />
             )}
           </h3>
           <p className="mt-1 flex items-start gap-1 text-sm text-gray-500">

@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import {
   Stethoscope, Inbox, FolderOpen, CheckCircle2, ShieldAlert, RefreshCw, UserRound, ClipboardList,
 } from "lucide-react";
+import DoctorVerified from "../../components/DoctorVerified";
 import { getMyDoctorProfile, updateMyDoctorProfile, DOCTOR_LANGUAGES } from "../../services/doctors";
 import {
   getConsultationQueue, claimConsultation, CONSULTATION_CATEGORIES, CONSULTATION_STATUS_CHIP,
@@ -152,7 +153,10 @@ export default function DoctorPortal() {
           <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-brand-red">
             <Stethoscope size={16} /> {t("portal")}
           </p>
-          <h1 className="mt-1 text-3xl font-bold text-brand-blue">{doctor.name}</h1>
+          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-3xl font-bold text-brand-blue">
+            {doctor.name}
+            <DoctorVerified className="text-xs" />
+          </h1>
           <p className="mt-1 text-gray-500">
             {[td(`specialty_${doctor.specialty}`), doctor.hospital, dist(doctor.district)].filter(Boolean).join(" · ")}
           </p>

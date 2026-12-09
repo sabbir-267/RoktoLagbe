@@ -15,6 +15,7 @@ import {
   Inbox,
   ChevronDown,
 } from "lucide-react";
+import DoctorVerified from "../../components/DoctorVerified";
 import { useAuth } from "../../context/AuthContext";
 import useT from "../../i18n/useT";
 import dict from "../../i18n/doctors";
@@ -187,9 +188,9 @@ function DoctorsGrid() {
               <div className="flex items-start gap-3">
                 <DoctorAvatar person={d} />
                 <div className="min-w-0">
-                  <h3 className="flex items-center gap-1 font-semibold text-gray-800">
+                  <h3 className="flex items-center gap-1.5 font-semibold text-gray-800">
                     <span className="truncate">{d.name}</span>
-                    <BadgeCheck size={16} className="shrink-0 text-brand-blue" aria-label={t("verified")} />
+                    <DoctorVerified />
                   </h3>
                   <p className="text-sm font-medium text-brand-red">{t(`specialty_${d.specialty}`)}</p>
                 </div>
@@ -356,7 +357,10 @@ function FaqItem({ answer }) {
               <div className="flex items-center gap-2">
                 <DoctorAvatar person={doctor} size="h-8 w-8 text-xs" />
                 <div className="min-w-0 text-xs">
-                  <div className="font-semibold text-brand-blue">{doctor?.name || t("doctorFallback")}</div>
+                  <div className="flex items-center gap-1.5 font-semibold text-brand-blue">
+                    <span className="truncate">{doctor?.name || t("doctorFallback")}</span>
+                    {doctor?.name && <DoctorVerified />}
+                  </div>
                   <div className="text-gray-500">
                     {[doctor?.specialty && t(`specialty_${doctor.specialty}`), doctor?.hospital].filter(Boolean).join(" · ")}
                   </div>

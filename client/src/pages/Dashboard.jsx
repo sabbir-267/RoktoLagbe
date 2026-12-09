@@ -10,6 +10,7 @@ import Spinner from "../components/Spinner";
 import EmailVerifyCard from "../components/EmailVerifyCard";
 import DonationHistory from "../components/DonationHistory";
 import UserAvatar from "../components/UserAvatar";
+import WithRole from "../components/RoleBadge";
 import useT from "../i18n/useT";
 import dict from "../i18n/dashboard";
 
@@ -68,7 +69,7 @@ export default function Dashboard() {
     <div className="mx-auto max-w-4xl px-4 py-10">
       <div className="flex items-center gap-4">
         <Link to="/settings" aria-label={t("changePicture")} title={t("changePicture")} className="shrink-0">
-          <UserAvatar name={user.name} src={user.avatar} size="h-14 w-14 text-xl" tone="red" />
+          <WithRole role={user.role} badgeSize={14}><UserAvatar name={user.name} src={user.avatar} size="h-14 w-14 text-xl" tone="red" /></WithRole>
         </Link>
         <div className="min-w-0">
           <h1 className="text-3xl font-bold text-brand-blue">{t("welcome", { name: user.name })}</h1>

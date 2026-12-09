@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ShieldCheck, Users, Building2, HeartPulse, ClipboardList, Droplet, MessageSquareWarning, Stethoscope } from "lucide-react";
 import { getAdminStats } from "../../services/admin";
@@ -12,6 +12,12 @@ import AdminDonors from "./AdminDonors";
 import AdminComplaints from "./AdminComplaints";
 import AdminDoctors from "./AdminDoctors";
 import AdminPosts from "./AdminPosts";
+import AdminSupport from "./AdminSupport";
+import AdminFund from "./AdminFund";
+import AdminVolunteers from "./AdminVolunteers";
+import { listFundDonations } from "../../services/fund";
+import { getSupportAdminUnread } from "../../services/support";
+import { useChatEvent } from "../../context/MessagesContext";
 
 const TABS = [
   { key: "overview", label: "Overview" },
@@ -19,6 +25,9 @@ const TABS = [
   { key: "donors", label: "Donors" },
   { key: "doctors", label: "Doctors" },
   { key: "users", label: "Users" },
+  { key: "support", label: "Support inbox" },
+  { key: "fund", label: "Lifeline Fund" },
+  { key: "volunteers", label: "BBF volunteers" },
   { key: "complaints", label: "Complaints & feedback" },
   { key: "posts", label: "Posts" },
 ];
@@ -27,6 +36,23 @@ export default function AdminPortal() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.key === params.get("tab")) ? params.get("tab") : "overview";
   const goTo = (key) => setParams(key === "overview" ? {} : { tab: key });
+
+  // Support chats waiting for a reply, shown on the tab
+  const [waiting, setWaiting] = useState(0);
+  const refreshWaiting = useCallback(() => {
+    getSupportAdminUnread().then((d) => setWaiting(d.unreadThreads || 0)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    refreshWaiting();
+  }, [refreshWaiting]);
+  useChatEvent("support:admin", () => tab !== "support" && refreshWaiting());
+
+  // Lifeline Fund gifts waiting to be checked
+  const [fundPending, setFundPending] = useState(0);
+  const [newVolunteers, setNewVolunteers] = useState(0);
+  useEffect(() => {
+    listFundDonations({ status: "pending", page: 1 }).then((d) => setFundPending(d.pendingCount || 0)).catch(() => {});
+  }, []);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -50,6 +76,15 @@ export default function AdminPortal() {
             }`}
           >
             {t.label}
+            {t.key === "volunteers" && newVolunteers > 0 && (
+              <span className="ml-1.5 rounded-full bg-brand-blue px-1.5 py-0.5 text-[11px] font-bold text-white">{newVolunteers}</span>
+            )}
+            {t.key === "fund" && fundPending > 0 && (
+              <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold text-white">{fundPending}</span>
+            )}
+            {t.key === "support" && waiting > 0 && (
+              <span className="ml-1.5 rounded-full bg-brand-red px-1.5 py-0.5 text-[11px] font-bold text-white">{waiting}</span>
+            )}
           </button>
         ))}
       </div>
@@ -60,6 +95,9 @@ export default function AdminPortal() {
         {tab === "donors" && <AdminDonors />}
         {tab === "doctors" && <AdminDoctors />}
         {tab === "users" && <AdminUsers />}
+        {tab === "support" && <AdminSupport onUnreadChange={setWaiting} />}
+        {tab === "fund" && <AdminFund onPendingChange={setFundPending} />}
+        {tab === "volunteers" && <AdminVolunteers onNewChange={setNewVolunteers} />}
         {tab === "complaints" && <AdminComplaints />}
         {tab === "posts" && <AdminPosts />}
       </div>

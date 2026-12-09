@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { Mail, Phone, MessageSquareWarning, ExternalLink, Lightbulb } from "lucide-react";
+import { Mail, Phone, MessageSquareWarning, ExternalLink, Lightbulb, Headset, HandHelping } from "lucide-react";
+import SupportLogo from "../components/support/SupportLogo";
 import useT from "../i18n/useT";
 import dict from "../i18n/about";
 import { CONTACT, BBF } from "../data/contact";
@@ -53,6 +54,26 @@ function ParentOrg({ t }) {
           )}
         </div>
       </div>
+
+      {/* Volunteer with BBF */}
+      <div className="mt-6 flex flex-col items-start gap-4 rounded-xl border border-red-100 bg-red-50 p-5 sm:flex-row sm:items-center">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-brand-red">
+          <HandHelping size={24} />
+        </span>
+        <div className="flex-1">
+          <p className="font-semibold text-gray-900">{t("volunteerTitle")}</p>
+          <p className="mt-0.5 text-sm text-gray-600">{t("volunteerText")}</p>
+        </div>
+        {BBF.volunteerForm ? (
+          <a href={BBF.volunteerForm} target="_blank" rel="noopener noreferrer" className="btn-primary shrink-0">
+            {t("volunteerButton")} <ExternalLink size={15} />
+          </a>
+        ) : (
+          <Link to="/volunteer" className="btn-primary shrink-0">
+            {t("volunteerButton")}
+          </Link>
+        )}
+      </div>
     </section>
   );
 }
@@ -100,6 +121,19 @@ export default function Contact() {
             </div>
           );
         })}
+      </section>
+
+      <section className="mt-8 flex flex-col items-start gap-4 rounded-2xl border border-blue-100 bg-blue-50 p-6 sm:flex-row sm:items-center">
+        <SupportLogo size="h-14 w-14" />
+        <div className="flex-1">
+          <h2 className="flex items-center gap-2 font-semibold text-gray-900">
+            <Headset size={18} className="text-brand-blue" /> {t("chatTitle")}
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">{t("chatText")}</p>
+        </div>
+        <Link to="/support" className="btn-primary shrink-0">
+          {t("chatButton")}
+        </Link>
       </section>
 
       <ParentOrg t={t} />

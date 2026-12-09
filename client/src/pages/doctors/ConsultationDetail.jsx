@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import DoctorVerified from "../../components/DoctorVerified";
 import { useAuth } from "../../context/AuthContext";
 import useT from "../../i18n/useT";
 import dict from "../../i18n/doctors";
@@ -251,7 +252,10 @@ export default function ConsultationDetail() {
               <div className="flex items-center gap-3">
                 <DoctorAvatar person={c.doctor} />
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-gray-800">{c.doctor.name}</div>
+                  <div className="flex items-center gap-1.5 font-semibold text-gray-800">
+                    <span className="truncate">{c.doctor.name}</span>
+                    <DoctorVerified />
+                  </div>
                   <div className="text-sm text-brand-red">{t(`specialty_${c.doctor.specialty}`)}</div>
                   {c.doctor.hospital && <div className="text-xs text-gray-500">{c.doctor.hospital}</div>}
                 </div>

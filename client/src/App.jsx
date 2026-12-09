@@ -10,6 +10,9 @@ import BloodBanks from "./pages/BloodBanks";
 import BloodBankDetail from "./pages/BloodBankDetail";
 import ManageStock from "./pages/ManageStock";
 import TwoStep from "./pages/TwoStep";
+import Support from "./pages/Support";
+import LifelineFund from "./pages/LifelineFund";
+import Volunteer from "./pages/Volunteer";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -72,6 +75,9 @@ export default function App() {
         <Route path="/contact" element={<Contact />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/complaints" element={<Complaints />} />
+        <Route path="/lifeline-fund" element={<LifelineFund />} />
+        <Route path="/volunteer" element={<Volunteer />} />
+        <Route path="/support" element={<ProtectedRoute><Support /></ProtectedRoute>} />
         <Route path="/feed" element={<Feed />} />
         <Route path="/feed/user/:userId" element={<FeedUser />} />
         <Route path="/feed/:id" element={<FeedPost />} />

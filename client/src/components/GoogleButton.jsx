@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import useT from "../i18n/useT";
 import dict from "../i18n/auth";
+import { getTheme } from "../theme/theme";
 
 // Official "Sign in with Google" button (Google Identity Services), no extra npm package.
 // Needs VITE_GOOGLE_CLIENT_ID in client/.env, and this site's address (e.g. http://localhost:5173)
@@ -36,6 +37,14 @@ export default function GoogleButton({ onCredential, text = "continue_with" }) {
   const containerRef = useRef(null);
   const [failed, setFailed] = useState(false);
   const { t, lang } = useT(dict);
+  const [theme, setThemeState] = useState(getTheme);
+
+  // Redraw Google's button in its dark style when the site switches to dark mode
+  useEffect(() => {
+    const sync = (e) => setThemeState(e.detail);
+    window.addEventListener("rokto-theme", sync);
+    return () => window.removeEventListener("rokto-theme", sync);
+  }, []);
 
   useEffect(() => {
     currentCallback = onCredential;
@@ -56,7 +65,7 @@ export default function GoogleButton({ onCredential, text = "continue_with" }) {
           initialised = true;
         }
         window.google.accounts.id.renderButton(containerRef.current, {
-          theme: "outline",
+          theme: theme === "dark" ? "filled_black" : "outline",
           size: "large",
           shape: "pill",
           text, // "continue_with" | "signin_with" | "signup_with"
@@ -69,7 +78,7 @@ export default function GoogleButton({ onCredential, text = "continue_with" }) {
     return () => {
       cancelled = true;
     };
-  }, [text, lang]);
+  }, [text, lang, theme]);
 
   if (!CLIENT_ID) {
     return (

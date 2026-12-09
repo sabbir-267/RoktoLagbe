@@ -8,6 +8,7 @@ import { parseError } from "../utils/errors";
 import FormField from "../components/FormField";
 import EmailVerifyCard from "../components/EmailVerifyCard";
 import UserAvatar from "../components/UserAvatar";
+import WithRole from "../components/RoleBadge";
 import { uploadAvatar, removeAvatar } from "../services/avatar";
 import { squareAvatar } from "../utils/imageResize";
 import usePageTitle from "../hooks/usePageTitle";
@@ -83,7 +84,7 @@ function PictureSection() {
   return (
     <Section icon={Camera} title={t("pictureTitle")} description={t("pictureDesc")}>
       <div className="flex flex-wrap items-center gap-5">
-        <UserAvatar name={user.name} src={user.avatar} size="h-24 w-24 text-3xl" tone="red" />
+        <WithRole role={user.role} badgeSize={20}><UserAvatar name={user.name} src={user.avatar} size="h-24 w-24 text-3xl" tone="red" /></WithRole>
         <div className="flex flex-wrap gap-2">
           <input
             ref={inputRef}

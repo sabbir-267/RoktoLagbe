@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  Menu, X, LogOut, LayoutDashboard, ShieldCheck, Building2, HeartPulse, Settings, ChevronDown, MessageCircle, MessageSquareWarning, Stethoscope,
+  Menu, X, LogOut, LayoutDashboard, ShieldCheck, Building2, HeartPulse, Settings, ChevronDown, MessageCircle, MessageSquareWarning, Stethoscope, Headset, HandHeart,
 } from "lucide-react";
 import useT from "../i18n/useT";
 import layout from "../i18n/layout";
 import LanguageSwitcher from "./LanguageSwitcher";
+import ThemeToggle from "./ThemeToggle";
 import { useMessages } from "../context/MessagesContext";
 import { useAuth } from "../context/AuthContext";
 import NotificationBell from "./NotificationBell";
 import logo from "../assets/logo.jpeg";
 import UserAvatar from "./UserAvatar";
+import WithRole from "./RoleBadge";
 
 const LINKS = [
   { to: "/donors", key: "navDonors" },
@@ -23,8 +25,12 @@ const LINKS = [
 
 const ROLE_KEY = { user: "roleUser", bank_staff: "roleStaff", admin: "roleAdmin", doctor: "roleDoctor" };
 
-function Avatar({ user, size = "h-8 w-8 text-sm" }) {
-  return <UserAvatar name={user?.name} src={user?.avatar} size={size} tone="red" />;
+function Avatar({ user, size = "h-8 w-8 text-sm", badge = 11 }) {
+  return (
+    <WithRole role={user?.role} badgeSize={badge}>
+      <UserAvatar name={user?.name} src={user?.avatar} size={size} tone="red" />
+    </WithRole>
+  );
 }
 
 export default function Navbar() {
@@ -78,6 +84,8 @@ export default function Navbar() {
         { to: "/donor-profile", label: t("donorProfile"), icon: HeartPulse },
         { to: "/consultations", label: t("myQuestions"), icon: Stethoscope },
         { to: "/settings", label: t("settings"), icon: Settings },
+        { to: "/lifeline-fund", label: t("fFund"), icon: HandHeart },
+        ...(user.role !== "admin" ? [{ to: "/support", label: t("supportChat"), icon: Headset }] : []),
         { to: "/complaints", label: t("complaints"), icon: MessageSquareWarning },
       ]
     : [];
@@ -119,6 +127,7 @@ export default function Navbar() {
             </Link>
           )}
           <LanguageSwitcher className="hidden sm:inline-flex" />
+          <ThemeToggle className="hidden sm:inline-flex" />
           {user && (
             <Link
               to="/messages"
@@ -165,7 +174,7 @@ export default function Navbar() {
                   className="absolute right-0 mt-2 w-64 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-lg ring-1 ring-black/5"
                 >
                   <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3">
-                    <Avatar user={user} size="h-10 w-10 text-base" />
+                    <Avatar user={user} size="h-10 w-10 text-base" badge={12} />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-gray-900">{user.name}</p>
                       <p className="truncate text-xs text-gray-500">{roleLabel(user.role)}</p>
@@ -232,14 +241,17 @@ export default function Navbar() {
         <div className="border-t border-gray-100 bg-white px-4 pb-4 pt-2 xl:hidden">
           {user && (
             <div className="flex items-center gap-3 border-b border-gray-100 py-3">
-              <Avatar user={user} size="h-10 w-10 text-base" />
+              <Avatar user={user} size="h-10 w-10 text-base" badge={12} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-gray-900">{user.name}</p>
                 <p className="truncate text-xs text-gray-500">{roleLabel(user.role)}</p>
               </div>
             </div>
           )}
-          <LanguageSwitcher className="mt-3 sm:hidden" />
+          <div className="mt-3 flex items-center gap-3 sm:hidden">
+            <LanguageSwitcher />
+            <ThemeToggle withLabel className="inline-flex -my-1" />
+          </div>
           <nav className="flex flex-col py-2" aria-label="Mobile">
             {links.map((l) => (
               <NavLink key={l.to} to={l.to} className={linkClass}>

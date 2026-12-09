@@ -20,7 +20,11 @@ createRoot(document.getElementById("root")).render(
               <Toaster
                 position="top-right"
                 toastOptions={{
-                  style: { borderRadius: "12px", fontSize: "14px", padding: "10px 14px" },
+                  // Colours follow the theme (white and grey swap in dark mode)
+                  style: {
+                    borderRadius: "12px", fontSize: "14px", padding: "10px 14px",
+                    background: "var(--color-white)", color: "var(--color-gray-800)",
+                  },
                   success: { iconTheme: { primary: "#16a34a", secondary: "#fff" } },
                   error: { iconTheme: { primary: "#b3202f", secondary: "#fff" } },
                 }}

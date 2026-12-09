@@ -24,6 +24,7 @@ const COLUMNS = [
     title: "colGive",
     links: [
       ["/register", "fBecomeDonor"],
+      ["/lifeline-fund", "fFund"],
       ["/eligibility", "fWhoCanDonate"],
       ["/leaderboard", "fLeaderboard"],
       ["/feed", "fFeed"],
@@ -36,6 +37,7 @@ const COLUMNS = [
       ["/bank-portal/register", "fRegisterBank"],
       ["/bank-portal", "fBankPortal"],
       ["/doctors/join", "fJoinDoctor"],
+      ["/volunteer", "fVolunteer"],
     ],
   },
   {
@@ -43,6 +45,7 @@ const COLUMNS = [
     links: [
       ["/about", "fAbout"],
       ["/contact", "fContact"],
+      ["/support", "fSupportChat"],
       ["/complaints", "fComplaints"],
     ],
   },

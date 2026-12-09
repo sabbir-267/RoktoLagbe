@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Inbox, MessageCircleQuestion, ChevronRight, Stethoscope } from "lucide-react";
+import DoctorVerified from "../../components/DoctorVerified";
 import useT from "../../i18n/useT";
 import dict from "../../i18n/doctors";
 import usePageTitle from "../../hooks/usePageTitle";
@@ -78,6 +79,7 @@ export default function MyConsultations() {
                       <span className="flex items-center gap-1.5">
                         <DoctorAvatar person={c.doctor} size="h-6 w-6 text-[10px]" />
                         <span className="font-medium text-gray-700">{c.doctor.name}</span>
+                        <DoctorVerified />
                         <span>· {t(`specialty_${c.doctor.specialty}`)}</span>
                       </span>
                     ) : (

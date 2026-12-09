@@ -13,4 +13,7 @@ export const BBF = {
   email: "bbfofficial2018@gmail.com",
   facebook: "https://www.facebook.com/BBFofficial2018",
   x: "https://x.com/bbfofficial2018",
+  // Optional: a Google Form made in BBF's own Google account. When set, the "Become a volunteer"
+  // button opens it instead of the built-in form (which emails each application to BBF).
+  volunteerForm: "",
 };

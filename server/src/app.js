@@ -15,6 +15,9 @@ import complaintRoutes from "./routes/complaintRoutes.js";
 import doctorRoutes from "./routes/doctorRoutes.js";
 import consultationRoutes from "./routes/consultationRoutes.js";
 import postRoutes from "./routes/postRoutes.js";
+import supportRoutes from "./routes/supportRoutes.js";
+import fundRoutes from "./routes/fundRoutes.js";
+import volunteerRoutes from "./routes/volunteerRoutes.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -36,6 +39,9 @@ app.use("/api/complaints", complaintRoutes);
 app.use("/api/doctors", doctorRoutes);
 app.use("/api/consultations", consultationRoutes);
 app.use("/api/posts", postRoutes);
+app.use("/api/support", supportRoutes);
+app.use("/api/fund", fundRoutes);
+app.use("/api/volunteers", volunteerRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
