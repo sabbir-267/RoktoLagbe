@@ -26,8 +26,8 @@ export default [
       "হাই ভাইয়া", "slm", "asalamu alaikum bhaiya",
     ],
     answer: {
-      en: "Hello! I'm the **RoktoLagbe assistant**. I can help you find donors or blood bank stock, explain who can donate, and guide you through using the site. What do you need?",
-      bn: "হ্যালো! আমি **RoktoLagbe সহকারী**। রক্তদাতা বা ব্লাড ব্যাংকের মজুদ খুঁজতে, কারা রক্ত দিতে পারেন তা জানাতে এবং সাইট ব্যবহারে সাহায্য করতে পারি। কী জানতে চান?",
+      en: "Hello! I'm **Rokto Lagbe Assistant**. I can help you find donors or blood bank stock, explain who can donate, and guide you through using the site. What do you need?",
+      bn: "হ্যালো! আমি **Rokto Lagbe Assistant**। রক্তদাতা বা ব্লাড ব্যাংকের মজুদ খুঁজতে, কারা রক্ত দিতে পারেন তা জানাতে এবং সাইট ব্যবহারে সাহায্য করতে পারি। কী জানতে চান?",
     },
     follow: ["find_donors_example", "who_can_donate", "post_request", "my_eligibility"],
   },
@@ -615,7 +615,7 @@ export default [
   {
     id: "account_settings",
     examples: [
-      "where to change password in settings", "নাম ভুল হয়েছে, বদলাব", "password update korbo",
+      "where to change password in settings", "নাম ভুল হয়েছে, বদলাব", "আমার নাম ঠিক করব", "নামের বানান ভুল", "password update korbo",
       "change my account password", "নাম পরিবর্তন করব", "account er naam change",
       "change password", "edit my name", "account settings page", "password bodlabo kivabe", "settings e jabo kivabe", "পাসওয়ার্ড বদলাব কীভাবে", "অ্যাকাউন্ট সেটিংস কোথায়", "change email address",
       "how do I change my password", "change my name", "where are account settings", "password change korbo kivabe",
@@ -1035,6 +1035,20 @@ export default [
     follow: ["become_donor"],
   },
   {
+    id: "bot_name",
+    examples: [
+      "what is your name", "what's your name", "whats ur name", "your name please", "may I know your name", "your name?",
+      "what should I call you", "do you have a name", "what are you called", "who am I talking to", "name of this assistant",
+      "tomar nam ki", "tomar naam ki", "apnar nam ki", "apnar naam ki", "tor nam ki", "nam ki tomar", "apnake ki bole dakbo",
+      "তোমার নাম কী", "তোমার নাম কি", "আপনার নাম কী", "আপনার নাম কি", "তোর নাম কী", "নাম কী তোমার", "তোমাকে কী নামে ডাকব",
+    ],
+    answer: {
+      en: "I'm **Rokto Lagbe Assistant**. I help you find blood donors and blood bank stock, explain who can donate, and guide you through the site. How can I help?",
+      bn: "আমি **Rokto Lagbe Assistant** (রক্ত লাগবে সহকারী)। রক্তদাতা ও ব্লাড ব্যাংকের মজুদ খুঁজতে, কারা রক্ত দিতে পারেন তা জানাতে এবং সাইট ব্যবহারে সাহায্য করি। কীভাবে সাহায্য করতে পারি?",
+    },
+    follow: ["about_bot", "find_donors_example", "who_can_donate"],
+  },
+  {
     id: "about_bot",
     examples: [
       "what kind of help do you give", "what are you able to do",
@@ -1045,8 +1059,8 @@ export default [
       "kon kon bishoye help koren",
     ],
     answer: {
-      en: "I'm the **RoktoLagbe assistant**. RoktoLagbe connects blood donors, patients and blood banks across Bangladesh. I can:\n- Count available donors and check blood bank stock\n- Show open blood requests\n- Explain who can donate and how to prepare\n- Guide you through the site: requests, profile, messages and more",
-      bn: "আমি **RoktoLagbe সহকারী**। RoktoLagbe সারা বাংলাদেশে রক্তদাতা, রোগী ও ব্লাড ব্যাংককে যুক্ত করে। আমি পারি:\n- প্রস্তুত রক্তদাতার সংখ্যা ও ব্লাড ব্যাংকের মজুদ জানাতে\n- খোলা রক্তের অনুরোধ দেখাতে\n- কারা রক্ত দিতে পারেন ও কীভাবে প্রস্তুতি নেবেন তা বোঝাতে\n- সাইট ব্যবহারে সাহায্য করতে: অনুরোধ, প্রোফাইল, মেসেজ ইত্যাদি",
+      en: "I'm **Rokto Lagbe Assistant**. RoktoLagbe connects blood donors, patients and blood banks across Bangladesh. I can:\n- Count available donors and check blood bank stock\n- Show open blood requests\n- Explain who can donate and how to prepare\n- Guide you through the site: requests, profile, messages and more",
+      bn: "আমি **Rokto Lagbe Assistant**। RoktoLagbe সারা বাংলাদেশে রক্তদাতা, রোগী ও ব্লাড ব্যাংককে যুক্ত করে। আমি পারি:\n- প্রস্তুত রক্তদাতার সংখ্যা ও ব্লাড ব্যাংকের মজুদ জানাতে\n- খোলা রক্তের অনুরোধ দেখাতে\n- কারা রক্ত দিতে পারেন ও কীভাবে প্রস্তুতি নেবেন তা বোঝাতে\n- সাইট ব্যবহারে সাহায্য করতে: অনুরোধ, প্রোফাইল, মেসেজ ইত্যাদি",
     },
     follow: ["find_donors_example", "who_can_donate", "post_request", "bank_stock"],
   },

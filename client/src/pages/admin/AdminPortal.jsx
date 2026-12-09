@@ -15,6 +15,7 @@ import AdminPosts from "./AdminPosts";
 import AdminSupport from "./AdminSupport";
 import AdminFund from "./AdminFund";
 import AdminVolunteers from "./AdminVolunteers";
+import AdminAssistant from "./AdminAssistant";
 import { listFundDonations } from "../../services/fund";
 import { getSupportAdminUnread } from "../../services/support";
 import { useChatEvent } from "../../context/MessagesContext";
@@ -28,6 +29,7 @@ const TABS = [
   { key: "support", label: "Support inbox" },
   { key: "fund", label: "Lifeline Fund" },
   { key: "volunteers", label: "BBF volunteers" },
+  { key: "assistant", label: "AI learning" },
   { key: "complaints", label: "Complaints & feedback" },
   { key: "posts", label: "Posts" },
 ];
@@ -98,6 +100,7 @@ export default function AdminPortal() {
         {tab === "support" && <AdminSupport onUnreadChange={setWaiting} />}
         {tab === "fund" && <AdminFund onPendingChange={setFundPending} />}
         {tab === "volunteers" && <AdminVolunteers onNewChange={setNewVolunteers} />}
+        {tab === "assistant" && <AdminAssistant />}
         {tab === "complaints" && <AdminComplaints />}
         {tab === "posts" && <AdminPosts />}
       </div>

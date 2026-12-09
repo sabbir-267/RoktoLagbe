@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, RotateCcw, RotateCw, Send, Sparkles, X } from "lucide-react";
+import { ArrowRight, RotateCcw, RotateCw, Send, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import AssistantIcon from "./assistant/AssistantIcon";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../i18n/LanguageContext";
 import useT from "../i18n/useT";
 import dict from "../i18n/assistant";
-import { getAssistantWelcome, sendAssistantMessage } from "../services/assistant";
+import { getAssistantWelcome, rateAssistantReply, sendAssistantMessage } from "../services/assistant";
 import { parseError } from "../utils/errors";
 import LightMarkdown from "./assistant/LightMarkdown";
 
@@ -159,6 +159,8 @@ export default function AssistantWidget() {
         links: Array.isArray(data.links) ? data.links : [],
         suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
         intent: data.intent ?? null,
+        logId: data.logId || null,
+        feedbackToken: data.feedbackToken || null,
       });
     } catch (err) {
       const status = err.response?.status;
@@ -173,6 +175,16 @@ export default function AssistantWidget() {
       if (!isPhone()) inputRef.current?.focus();
     }
   }
+
+  // 👍 / 👎: shown at once, sent in the background (a failed rating isn't worth an error)
+  const rate = (msg, value) => {
+    if (!msg.logId || msg.feedback === value) return;
+    const patch = (p) => setChat((c) => ({ ...c, messages: c.messages.map((m) => (m.id === msg.id ? { ...m, ...p } : m)) }));
+    patch({ feedback: value, learned: false });
+    rateAssistantReply({ logId: msg.logId, token: msg.feedbackToken, value })
+      .then((r) => r.learned && patch({ learned: true }))
+      .catch(() => {});
+  };
 
   const retryWelcome = () => setChat((c) => ({ ...c, welcomeLang: null, messages: [] }));
 
@@ -271,6 +283,38 @@ export default function AssistantWidget() {
                         )}
                       </div>
                     </div>
+
+                    {!mine && !m.error && m.logId && (
+                      <div className="mt-1 flex items-center gap-1 pl-1" role="group" aria-label={t("rateLabel")}>
+                        {[
+                          ["up", ThumbsUp, t("helpful")],
+                          ["down", ThumbsDown, t("notHelpful")],
+                        ].map(([value, Icon, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => rate(m, value)}
+                            aria-label={label}
+                            aria-pressed={m.feedback === value}
+                            title={label}
+                            className={`rounded-md p-1 transition ${
+                              m.feedback === value
+                                ? value === "up"
+                                  ? "text-green-600"
+                                  : "text-brand-red"
+                                : "text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                            }`}
+                          >
+                            <Icon size={13} fill={m.feedback === value ? "currentColor" : "none"} fillOpacity={0.15} />
+                          </button>
+                        ))}
+                        {m.feedback && (
+                          <span className="text-[11px] text-gray-500" role="status">
+                            {m.feedback === "down" ? t("thanksDown") : m.learned ? t("thanksLearned") : t("thanksUp")}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {isLast && showExtras && m.links?.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-2" aria-label={t("links")}>

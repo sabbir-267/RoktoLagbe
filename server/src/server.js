@@ -6,6 +6,7 @@ import { checkEnv } from "./config/env.js";
 import { startExpirySweep } from "./services/inventoryService.js";
 import { startRequestExpirySweep } from "./services/requestService.js";
 import { initSocket } from "./services/socket.js";
+import { startLearning } from "./chatbot/learning.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -19,6 +20,7 @@ const start = async () => {
     await connectDB();
     startExpirySweep();
     startRequestExpirySweep();
+    startLearning(); // the assistant loads what it learned from users
 
     const server = app.listen(PORT, () => console.log(`🚀 Server running on http://localhost:${PORT}`));
     initSocket(server); // real-time chat on the same port

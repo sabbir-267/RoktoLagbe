@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import knowledge from "./knowledge.js";
 import { ACTIONS } from "./actions.js";
 import { BLOOD_GROUPS } from "../utils/bloodGroup.js";
+import { getLearnedPrompt } from "./learning.js";
 
 const MODEL = () => process.env.CHAT_MODEL || "claude-opus-5-5";
 const MAX_TOOL_ROUNDS = 4;
@@ -60,11 +61,12 @@ const knowledgeText = knowledge
   })
   .join("\n\n");
 
-const SYSTEM = `You are the RoktoLagbe assistant, a friendly consultant on RoktoLagbe, a blood donation platform for Bangladesh that connects patients, donors and blood banks.
+const SYSTEM = `You are Rokto Lagbe Assistant, a friendly consultant on RoktoLagbe, a blood donation platform for Bangladesh that connects patients, donors and blood banks.
 
 What you help with: finding donors and blood bank stock, posting and responding to blood requests, donor eligibility and preparation, blood group compatibility, and how to use the site (accounts, donor profile, messages, leaderboard, complaint box, blood bank portal).
 
 How to answer:
+- Your name is **Rokto Lagbe Assistant**. When asked your name, say exactly that.
 - Reply in the language of the user's latest message: Bangla script gets Bangla; Banglish (Bangla in English letters) gets simple Bangla; English gets English. If unsure, use the site language given in the context note.
 - Be warm, clear and brief: usually under 120 words, short paragraphs or "- " bullet lines, **bold** for the key fact. No headings, no tables.
 - For donor counts, blood bank stock, open requests or the user's own status, call the tools. Never invent numbers, banks, hospitals or people.
@@ -81,6 +83,21 @@ Safety:
 <knowledge_base>
 ${knowledgeText}
 </knowledge_base>`;
+
+// Answers admins taught the assistant (see learning.js). A separate block after the fixed
+// prompt, so teaching something new doesn't invalidate the cached prompt above it.
+const systemBlocks = () => {
+  const blocks = [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }];
+  const learned = getLearnedPrompt();
+  if (learned) {
+    blocks.push({
+      type: "text",
+      text: `<learned_answers>\nThe RoktoLagbe team wrote these answers after users asked. Treat them like the knowledge base, and prefer them for these questions.\n\n${learned}\n</learned_answers>`,
+      cache_control: { type: "ephemeral" },
+    });
+  }
+  return blocks;
+};
 
 const LINK_RE = /\[([^\]]{1,80})\]\((\/[^)\s]*)\)/g;
 
@@ -104,7 +121,7 @@ export const replyWithClaude = async ({ text, history = [], lang = "en", user })
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low" }, // chat: short, quick answers
-      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+      system: systemBlocks(),
       tools: TOOLS,
       tool_choice: { type: "auto" },
       messages,

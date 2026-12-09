@@ -108,7 +108,7 @@ export default function Footer() {
             <h3 className="text-sm font-semibold text-gray-900">{t(col.title)}</h3>
             <ul className="mt-3 space-y-2 text-sm">
               {linksOf(col).map(([to, key]) => (
-                <li key={to}>
+                <li key={key}>
                   <Link to={to} className="text-gray-500 transition hover:text-brand-red">
                     {t(key)}
                   </Link>

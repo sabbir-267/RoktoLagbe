@@ -17,7 +17,10 @@ import { DISTRICTS_BN } from "./places.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const MODEL_PATH = path.join(here, "model.json");
 
-const BY_ID = new Map(knowledge.map((i) => [i.id, i]));
+// The knowledge in use: knowledge.js plus what the assistant learned from users
+// (see learning.js, which calls setKnowledge whenever something is learned).
+let KB = knowledge;
+let BY_ID = new Map(KB.map((i) => [i.id, i]));
 
 // Use the saved model from `npm run chatbot:train` when it matches the knowledge base;
 // otherwise train in memory (takes a fraction of a second) so the bot always works.
@@ -26,16 +29,41 @@ const getModel = () => {
   if (model) return model;
   try {
     const saved = JSON.parse(fs.readFileSync(MODEL_PATH, "utf8"));
-    if (saved.hash === knowledgeHash(knowledge)) model = saved;
+    if (saved.hash === knowledgeHash(KB)) model = saved;
   } catch {
     /* no saved model yet */
   }
-  model ??= train(knowledge);
+  if (!model) {
+    const base = KB === knowledge ? null : savedThreshold();
+    model = train(KB, base ? { threshold: base } : undefined);
+  }
   return model;
+};
+// The threshold tuned by `npm run chatbot:train`, reused when retraining with learned data
+const savedThreshold = () => {
+  try {
+    return JSON.parse(fs.readFileSync(MODEL_PATH, "utf8")).threshold || null;
+  } catch {
+    return null;
+  }
 };
 export const reloadModel = () => {
   model = undefined;
   return getModel();
+};
+
+// Retrain on new knowledge (base + learned). Returns the number of example questions.
+export const setKnowledge = (kb) => {
+  KB = kb;
+  BY_ID = new Map(KB.map((i) => [i.id, i]));
+  reloadModel();
+  return KB.reduce((n, i) => n + (i.examples?.length || 0), 0);
+};
+
+// What the offline model thinks a message is about: { intent, score }
+export const classifyText = (text) => {
+  const r = classify(getModel(), text);
+  return { intent: r.intent, score: r.score };
 };
 
 // Situations where someone needs an ambulance, not a chatbot
@@ -271,7 +299,7 @@ export const replyOffline = async ({ text, history = [], lang: uiLang, user }) =
     engine: "offline",
     intent: intent.id,
     confidence: result.score,
-    reply: intent.answer[lang] || intent.answer.en,
+    reply: intent.answer[lang] || intent.answer.en || intent.answer.bn,
     links: (intent.links || []).map((l) => ({ to: l.to, label: l.label[lang] || l.label.en })),
     suggestions: chipsFor(intent.follow || [], lang),
   };
